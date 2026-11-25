@@ -1,5 +1,9 @@
 import { lookup } from 'node:dns/promises'
+import { request as httpRequest } from 'node:http'
+import type { IncomingMessage, RequestOptions } from 'node:http'
+import { request as httpsRequest } from 'node:https'
 import { isIP } from 'node:net'
+import type { LookupFunction } from 'node:net'
 import type { SeoFinding } from '@/lib/db/schema'
 
 type PageResponse = {
@@ -53,56 +57,97 @@ function validateTarget(input: URL) {
 
 async function assertPublicHost(hostname: string) {
   const literal = isIP(hostname)
-  const addresses = literal ? [{ address: hostname }] : await lookup(hostname, { all: true, verbatim: true })
+  const addresses = literal
+    ? [{ address: hostname, family: literal }]
+    : await lookup(hostname, { all: true, verbatim: true })
   if (!addresses.length || addresses.some(({ address }) => !isPublicAddress(address))) {
     throw new Error('This host does not resolve exclusively to public IP addresses.')
   }
+  return addresses[0]
 }
 
-async function readBody(response: Response, limit: number) {
-  const reader = response.body?.getReader()
-  if (!reader) return ''
-  const chunks: Uint8Array[] = []
-  let total = 0
-  while (total < limit) {
-    const { done, value } = await reader.read()
-    if (done) break
-    const chunk = value.subarray(0, limit - total)
-    chunks.push(chunk)
-    total += chunk.byteLength
-    if (chunk.byteLength !== value.byteLength) {
-      await reader.cancel()
-      break
+async function requestPublicPage(url: URL, pinnedAddress: { address: string; family: number }) {
+  return new Promise<{ status: number; contentType: string; location: string | null; html: string }>((resolve, reject) => {
+    const limit = 1_500_000
+    const chunks: Buffer[] = []
+    let total = 0
+    let settled = false
+    let timeout: ReturnType<typeof setTimeout> | undefined
+
+    const finish = (result: { status: number; contentType: string; location: string | null; html: string }) => {
+      if (settled) return
+      settled = true
+      if (timeout) clearTimeout(timeout)
+      resolve(result)
     }
-  }
-  return new TextDecoder().decode(Buffer.concat(chunks))
+    const fail = (error: Error) => {
+      if (settled) return
+      settled = true
+      if (timeout) clearTimeout(timeout)
+      reject(error)
+    }
+    const handleResponse = (response: IncomingMessage) => {
+      const status = response.statusCode ?? 0
+      const contentType = response.headers['content-type']?.toLowerCase() ?? ''
+      const location = typeof response.headers.location === 'string' ? response.headers.location : null
+      if ((status >= 300 && status < 400) || !contentType.includes('text/html')) {
+        finish({ status, contentType, location, html: '' })
+        response.destroy()
+        return
+      }
+
+      response.on('data', (chunk: Buffer | string) => {
+        if (settled) return
+        const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk)
+        const remaining = limit - total
+        chunks.push(buffer.subarray(0, remaining))
+        total += Math.min(buffer.byteLength, remaining)
+        if (buffer.byteLength > remaining) {
+          finish({ status, contentType, location, html: Buffer.concat(chunks).toString('utf8') })
+          response.destroy()
+        }
+      })
+      response.on('end', () => finish({ status, contentType, location, html: Buffer.concat(chunks).toString('utf8') }))
+      response.on('error', fail)
+      response.on('aborted', () => fail(new Error('The website response was interrupted.')))
+    }
+
+    const pinnedLookup: LookupFunction = (_hostname, options, callback) => {
+      if (typeof options === 'object' && options.all) callback(null, [pinnedAddress])
+      else callback(null, pinnedAddress.address, pinnedAddress.family)
+    }
+    const options: RequestOptions = {
+      method: 'GET',
+      headers: {
+        'user-agent': 'RankRiot-SEO-Audit/1.0 (+https://rankriot.example)',
+        'accept-encoding': 'identity',
+      },
+      lookup: pinnedLookup,
+    }
+    const request = url.protocol === 'https:'
+      ? httpsRequest(url, { ...options, servername: url.hostname }, handleResponse)
+      : httpRequest(url, options, handleResponse)
+    timeout = setTimeout(() => request.destroy(new Error('The website took too long to respond.')), 10_000)
+    request.on('error', fail)
+    request.end()
+  })
 }
 
-async function fetchPage(input: URL): Promise<PageResponse> {
+async function fetchPage(input: URL, redirectCount = 0): Promise<PageResponse> {
   const url = new URL(input)
   validateTarget(url)
-  await assertPublicHost(url.hostname)
+  const pinnedAddress = await assertPublicHost(url.hostname)
   const startedAt = Date.now()
-  const response = await fetch(url, {
-    cache: 'no-store',
-    redirect: 'manual',
-    signal: AbortSignal.timeout(10_000),
-    headers: { 'user-agent': 'RankRiot-SEO-Audit/1.0 (+https://rankriot.example)' },
-  })
-  const contentType = response.headers.get('content-type')?.toLowerCase() ?? ''
-  if (response.status >= 300 && response.status < 400) {
-    const location = response.headers.get('location')
-    if (location) {
-      const destination = new URL(location, url)
-      validateTarget(destination)
-      await assertPublicHost(destination.hostname)
-      if (destination.hostname !== url.hostname) throw new Error('The website redirects to a different host. Scan the final destination URL directly.')
-      return fetchPage(destination)
-    }
+  const response = await requestPublicPage(url, pinnedAddress)
+  if (response.status >= 300 && response.status < 400 && response.location) {
+    const destination = new URL(response.location, url)
+    validateTarget(destination)
+    if (destination.hostname !== url.hostname) throw new Error('The website redirects to a different host. Scan the final destination URL directly.')
+    if (redirectCount >= 5) throw new Error('The website redirected too many times. Scan the final destination URL directly.')
+    return fetchPage(destination, redirectCount + 1)
   }
-  if (!contentType.includes('text/html')) throw new Error('The address did not return an HTML page that can be checked.')
-  const html = await readBody(response, 1_500_000)
-  return { url: url.toString(), status: response.status, durationMs: Date.now() - startedAt, html }
+  if (!response.contentType.includes('text/html')) throw new Error('The address did not return an HTML page that can be checked.')
+  return { url: url.toString(), status: response.status, durationMs: Date.now() - startedAt, html: response.html }
 }
 
 function getAttribute(tag: string, attribute: string) {
