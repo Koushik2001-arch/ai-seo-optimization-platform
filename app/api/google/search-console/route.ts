@@ -92,7 +92,12 @@ export async function POST(request: Request) {
     return jsonError('Choose a Search Console property first.', 400)
   }
   const siteUrl = isRecord(body) && typeof body.siteUrl === 'string' ? body.siteUrl.trim() : ''
+  const requestedDimension = isRecord(body) && body.dimension !== undefined ? body.dimension : 'date'
   if (!siteUrl || siteUrl.length > 2048) return jsonError('Choose a valid Search Console property.', 400)
+  if (requestedDimension !== 'date' && requestedDimension !== 'query' && requestedDimension !== 'page') {
+    return jsonError('Choose a valid Search Console report view.', 400)
+  }
+  const dimension = requestedDimension
 
   try {
     const sitesResponse = await getGoogleData(user.id, SITES_ENDPOINT)
@@ -114,8 +119,8 @@ export async function POST(request: Request) {
       body: JSON.stringify({
         startDate: getDateInPacific(start),
         endDate: getDateInPacific(end),
-        dimensions: ['date'],
-        rowLimit: 28,
+        dimensions: [dimension],
+        rowLimit: dimension === 'date' ? 28 : 100,
         type: 'web',
       }),
     })
@@ -126,7 +131,7 @@ export async function POST(request: Request) {
     const rows = isRecord(payload) && Array.isArray(payload.rows) ? payload.rows.flatMap((row) => {
       if (!isRecord(row) || !Array.isArray(row.keys) || typeof row.keys[0] !== 'string') return []
       return [{
-        date: row.keys[0].slice(0, 10),
+        key: row.keys[0].slice(0, dimension === 'date' ? 10 : 2048),
         clicks: typeof row.clicks === 'number' ? row.clicks : 0,
         impressions: typeof row.impressions === 'number' ? row.impressions : 0,
         ctr: typeof row.ctr === 'number' ? row.ctr : 0,
