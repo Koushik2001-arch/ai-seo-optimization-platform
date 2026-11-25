@@ -13,7 +13,7 @@ type Scan = { id: string; projectId: string; websiteUrl: string; score: number; 
 type Props = { name: string; initialProjects: Project[]; initialScans: Scan[]; initialUrl?: string; authorizationReturned?: boolean }
 
 function prettyDate(value: string) {
-  return new Intl.DateTimeFormat('en', { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' }).format(new Date(value))
+  return new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: 'UTC' }).format(new Date(value))
 }
 
 function hostLabel(value: string) {
