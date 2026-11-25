@@ -2,14 +2,15 @@
 
 import { FormEvent, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { Activity, ArrowDownToLine, ArrowRight, ArrowUpRight, CircleAlert, CircleCheck, Globe2, LoaderCircle, LogOut, Search, ShieldCheck, Sparkles } from 'lucide-react'
+import { Activity, ArrowDownToLine, ArrowRight, ArrowUpRight, BarChart3, CircleAlert, CircleCheck, Globe2, LoaderCircle, LogOut, Search, ShieldCheck, Sparkles } from 'lucide-react'
 import { authClient } from '@/lib/auth-client'
+import { GoogleSearchConsoleCard } from '@/components/google-search-console-card'
 import { SeoReviewPanel } from '@/components/seo-review-panel'
 import type { SeoAiReview, SeoFinding } from '@/lib/db/schema'
 
 type Project = { id: string; websiteUrl: string; createdAt: string }
 type Scan = { id: string; projectId: string; websiteUrl: string; score: number; pagesScanned: number; findings: SeoFinding[]; createdAt: string; review: SeoAiReview | null }
-type Props = { name: string; initialProjects: Project[]; initialScans: Scan[]; initialUrl?: string }
+type Props = { name: string; initialProjects: Project[]; initialScans: Scan[]; initialUrl?: string; authorizationReturned?: boolean }
 
 function prettyDate(value: string) {
   return new Intl.DateTimeFormat('en', { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' }).format(new Date(value))
@@ -19,7 +20,7 @@ function hostLabel(value: string) {
   try { return new URL(value).hostname.replace(/^www\./, '') } catch { return value }
 }
 
-export function DashboardWorkspace({ name, initialProjects, initialScans, initialUrl = '' }: Props) {
+export function DashboardWorkspace({ name, initialProjects, initialScans, initialUrl = '', authorizationReturned = false }: Props) {
   const router = useRouter()
   const [url, setUrl] = useState(initialUrl)
   const [projects, setProjects] = useState(initialProjects)
@@ -89,6 +90,7 @@ export function DashboardWorkspace({ name, initialProjects, initialScans, initia
           <a className="workspace-nav-active" href="#overview"><Activity size={17} /> Overview</a>
           <a href="#websites"><Globe2 size={17} /> Websites <span>{projects.length}</span></a>
           <a href="#reports"><Search size={17} /> Scan reports <span>{scans.length}</span></a>
+          <a href="#search-console"><BarChart3 size={17} /> Search Console</a>
           <a href="/admin"><Sparkles size={17} /> Agency view <ArrowUpRight size={13} /></a>
         </nav>
         <div className="workspace-sidebar-bottom">
@@ -113,6 +115,8 @@ export function DashboardWorkspace({ name, initialProjects, initialScans, initia
             {pending && <div className="scan-progress" role="status"><span className="scan-progress-bar" /><span>Fetching live pages and checking title, headings, metadata, links, and indexability…</span></div>}
             {error && <p className="workspace-error" role="alert"><CircleAlert size={16} /> {error}</p>}
           </section>
+
+          <GoogleSearchConsoleCard authorizationReturned={authorizationReturned} />
 
           {activeScan && <section className="live-report" aria-live="polite" aria-labelledby="live-report-title">
             <div className="live-report-head"><div><span className="panel-kicker">COMPLETED {prettyDate(activeScan.createdAt).toUpperCase()}</span><h2 id="live-report-title">Live scan · {hostLabel(activeScan.websiteUrl)}</h2></div><div className="live-score"><strong>{activeScan.score}</strong><span>/100</span></div></div>
