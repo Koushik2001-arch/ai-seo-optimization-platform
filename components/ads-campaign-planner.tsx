@@ -1,9 +1,10 @@
 'use client'
 
 import { FormEvent, useState } from 'react'
-import { ArrowUpRight, CircleAlert, CircleCheck, ExternalLink, LoaderCircle, Megaphone, Plus, Trash2 } from 'lucide-react'
+import { ArrowUpRight, CircleAlert, CircleCheck, ExternalLink, LoaderCircle, Megaphone, Plus, Search, Trash2 } from 'lucide-react'
 import { createAdsCampaignDraft, deleteAdsCampaignDraft } from '@/app/dashboard/actions'
-import type { AdsCampaignDraftView, AdsCampaignObjective, AdsCampaignPlatform } from '@/lib/db/schema'
+import { GoogleAdsReporting } from '@/components/google-ads-reporting'
+import type { AdsCampaignDraftView, AdsCampaignObjective, AdsCampaignPlatform, SeoFinding } from '@/lib/db/schema'
 
 const objectiveLabels: Record<AdsCampaignObjective, string> = {
   awareness: 'Brand awareness',
@@ -20,9 +21,19 @@ function formatCreatedAt(value: string) {
   return new Intl.DateTimeFormat('en-US', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' }).format(new Date(value))
 }
 
-export function AdsCampaignPlanner({ initialDrafts }: { initialDrafts: AdsCampaignDraftView[] }) {
+type DestinationScan = {
+  id: string
+  projectId: string
+  scannedUrl: string
+  score: number
+  pagesScanned: number
+  findings: SeoFinding[]
+  createdAt: string
+}
+
+export function AdsCampaignPlanner({ initialDrafts, onDestinationChecked }: { initialDrafts: AdsCampaignDraftView[]; onDestinationChecked?: (result: DestinationScan) => void }) {
   const [drafts, setDrafts] = useState(initialDrafts)
-  const [platform, setPlatform] = useState<AdsCampaignPlatform>('meta')
+  const [platform, setPlatform] = useState<AdsCampaignPlatform>('google')
   const [campaignName, setCampaignName] = useState('')
   const [objective, setObjective] = useState<AdsCampaignObjective>('traffic')
   const [destinationUrl, setDestinationUrl] = useState('')
@@ -31,6 +42,8 @@ export function AdsCampaignPlanner({ initialDrafts }: { initialDrafts: AdsCampai
   const [deletingId, setDeletingId] = useState<string | null>(null)
   const [error, setError] = useState('')
   const [statusMessage, setStatusMessage] = useState('')
+  const [checkingDestination, setCheckingDestination] = useState(false)
+  const [destinationCheck, setDestinationCheck] = useState<DestinationScan | null>(null)
 
   async function saveDraft(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -60,12 +73,48 @@ export function AdsCampaignPlanner({ initialDrafts }: { initialDrafts: AdsCampai
       setCampaignName('')
       setObjective('traffic')
       setDestinationUrl('')
+      setDestinationCheck(null)
       setDailyBudget('')
       setStatusMessage('Draft saved. It has not been sent to an ad platform.')
     } catch {
       setError('The draft could not be saved. Please try again.')
     } finally {
       setPending(false)
+    }
+  }
+
+  async function checkDestination() {
+    if (!destinationUrl.trim()) {
+      setError('Enter the campaign destination URL before checking it.')
+      return
+    }
+    setCheckingDestination(true)
+    setError('')
+    setStatusMessage('')
+    try {
+      const response = await fetch('/api/scans', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ url: destinationUrl.trim() }),
+      })
+      const result = await response.json()
+      if (!response.ok) throw new Error(typeof result.error === 'string' ? result.error : 'The destination page could not be checked.')
+      const scan: DestinationScan = {
+        id: result.id,
+        projectId: result.projectId,
+        scannedUrl: result.scannedUrl,
+        score: result.score,
+        pagesScanned: result.pagesScanned,
+        findings: result.findings,
+        createdAt: result.createdAt,
+      }
+      setDestinationCheck(scan)
+      onDestinationChecked?.(scan)
+      setStatusMessage('Destination preflight saved to your scan history. This checks SEO signals, not ad-policy approval.')
+    } catch (checkError) {
+      setError(checkError instanceof Error ? checkError.message : 'The destination page could not be checked.')
+    } finally {
+      setCheckingDestination(false)
     }
   }
 
@@ -94,14 +143,16 @@ export function AdsCampaignPlanner({ initialDrafts }: { initialDrafts: AdsCampai
         <div className="ads-planner-title-wrap">
           <span className="panel-kicker">CAMPAIGN WORKSPACE</span>
           <h2 id="ads-planner-title">Ads planner</h2>
-          <p>Prepare Meta and Google campaign briefs while provider setup is on hold.</p>
+          <p>Plan campaigns and review live Google Ads and YouTube conversion performance.</p>
         </div>
-        <span className="ads-connection-status"><i aria-hidden="true" /> PROVIDERS NOT CONNECTED</span>
+        <span className="ads-connection-status"><i aria-hidden="true" /> GOOGLE ADS SUPPORTED</span>
       </header>
+
+      <GoogleAdsReporting />
 
       <div className="ads-draft-notice" role="note">
         <CircleAlert size={16} aria-hidden="true" />
-        <p><strong>Draft-only mode.</strong> Budgets are planning estimates. Nothing is sent, published, or charged until provider setup is completed later.</p>
+        <p><strong>Campaign drafts are not published.</strong> Budgets are estimates; this planner does not send campaigns or change account settings.</p>
       </div>
 
       <form className="ads-draft-form" onSubmit={saveDraft}>
@@ -121,9 +172,17 @@ export function AdsCampaignPlanner({ initialDrafts }: { initialDrafts: AdsCampai
               {Object.entries(objectiveLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
             </select>
           </label>
-          <label>Destination URL
-            <input type="url" inputMode="url" value={destinationUrl} onChange={(event) => setDestinationUrl(event.target.value)} placeholder="https://yourwebsite.com/offer" maxLength={2048} pattern="https://.*" title="Use an HTTPS destination URL." required disabled={pending} />
-          </label>
+          <div className="ads-destination-field">
+            <label htmlFor="ads-destination-url">Destination URL</label>
+            <div className="ads-destination-control">
+              <input id="ads-destination-url" type="url" inputMode="url" value={destinationUrl} onChange={(event) => { setDestinationUrl(event.target.value); setDestinationCheck(null) }} placeholder="https://yourwebsite.com/offer" maxLength={2048} pattern="https://.*" title="Use an HTTPS destination URL." required disabled={pending || checkingDestination} />
+              <button className="ads-destination-check" type="button" onClick={() => void checkDestination()} disabled={pending || checkingDestination || !destinationUrl.trim()} aria-label="Check campaign destination page">
+                {checkingDestination ? <LoaderCircle className="spin" size={14} /> : <Search size={14} />}
+                {checkingDestination ? 'Checking' : 'Check page'}
+              </button>
+            </div>
+            <small>SEO preflight · up to 6 same-site pages</small>
+          </div>
           <label>Daily budget estimate (USD)
             <span className="ads-budget-input"><span aria-hidden="true">$</span><input type="number" min="0.01" max="100000" step="0.01" value={dailyBudget} onChange={(event) => setDailyBudget(event.target.value)} placeholder="50.00" required disabled={pending} /></span>
           </label>
@@ -133,6 +192,10 @@ export function AdsCampaignPlanner({ initialDrafts }: { initialDrafts: AdsCampai
 
       {error && <p className="workspace-error" role="alert"><CircleAlert size={15} /> {error}</p>}
       {statusMessage && <p className="ads-status-message" role="status"><CircleCheck size={15} /> {statusMessage}</p>}
+      {destinationCheck && <section className="ads-destination-report" aria-label="Destination SEO preflight results">
+        <div className="ads-destination-score"><span className="panel-kicker">SEO PREFLIGHT</span><strong>{destinationCheck.score}<small>/100</small></strong><span>{destinationCheck.pagesScanned} {destinationCheck.pagesScanned === 1 ? 'page' : 'pages'} checked</span></div>
+        <div className="ads-destination-findings"><b>High-priority findings</b>{destinationCheck.findings.filter((finding) => finding.severity === 'critical' || finding.severity === 'high').slice(0, 3).length ? <ul>{destinationCheck.findings.filter((finding) => finding.severity === 'critical' || finding.severity === 'high').slice(0, 3).map((finding) => <li key={finding.id}>{finding.title}</li>)}</ul> : <p>No high-priority SEO findings on the checked pages.</p>}<small>This is a technical SEO check, not an ad-platform policy review.</small></div>
+      </section>}
 
       <div className="ads-draft-list" aria-live="polite">
         <div className="ads-draft-list-heading"><div><span className="panel-kicker">SAVED CAMPAIGNS</span><h3>Your drafts</h3></div><span className="workspace-count">{drafts.length} saved</span></div>

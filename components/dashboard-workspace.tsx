@@ -2,16 +2,18 @@
 
 import { FormEvent, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { Activity, ArrowDownToLine, ArrowRight, ArrowUpRight, BarChart3, CircleAlert, CircleCheck, Globe2, LoaderCircle, LogOut, Megaphone, Search, ShieldCheck, Sparkles } from 'lucide-react'
+import { Activity, ArrowDownToLine, ArrowRight, ArrowUpRight, BarChart3, CircleAlert, CircleCheck, Globe2, ImagePlus, LoaderCircle, LogOut, Megaphone, Search, ShieldCheck, Sparkles } from 'lucide-react'
 import { authClient } from '@/lib/auth-client'
 import { GoogleSearchConsoleCard } from '@/components/google-search-console-card'
 import { SeoReviewPanel } from '@/components/seo-review-panel'
 import { AdsCampaignPlanner } from '@/components/ads-campaign-planner'
-import type { AdsCampaignDraftView, SeoAiReview, SeoFinding } from '@/lib/db/schema'
+import { AdsCreativeStudio } from '@/components/ads-creative-studio'
+import type { AdsCampaignDraftView, AdsCreativeView, SeoAiReview, SeoFinding } from '@/lib/db/schema'
 
 type Project = { id: string; websiteUrl: string; createdAt: string }
 type Scan = { id: string; projectId: string; websiteUrl: string; score: number; pagesScanned: number; findings: SeoFinding[]; createdAt: string; review: SeoAiReview | null }
-type Props = { name: string; initialProjects: Project[]; initialScans: Scan[]; initialDrafts: AdsCampaignDraftView[]; initialUrl?: string; authorizationReturned?: boolean }
+type Props = { name: string; userId: string; initialProjects: Project[]; initialScans: Scan[]; initialDrafts: AdsCampaignDraftView[]; initialCreatives: AdsCreativeView[]; initialUrl?: string; authorizationReturned?: boolean }
+type DestinationScanResult = { id: string; projectId: string; scannedUrl: string; score: number; pagesScanned: number; findings: SeoFinding[]; createdAt: string }
 
 function prettyDate(value: string) {
   return new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: 'UTC' }).format(new Date(value))
@@ -21,7 +23,7 @@ function hostLabel(value: string) {
   try { return new URL(value).hostname.replace(/^www\./, '') } catch { return value }
 }
 
-export function DashboardWorkspace({ name, initialProjects, initialScans, initialDrafts, initialUrl = '', authorizationReturned = false }: Props) {
+export function DashboardWorkspace({ name, userId, initialProjects, initialScans, initialDrafts, initialCreatives, initialUrl = '', authorizationReturned = false }: Props) {
   const router = useRouter()
   const [url, setUrl] = useState(initialUrl)
   const [projects, setProjects] = useState(initialProjects)
@@ -73,6 +75,15 @@ export function DashboardWorkspace({ name, initialProjects, initialScans, initia
     setScans((current) => current.map((scan) => scan.id === scanId ? { ...scan, review } : scan))
   }
 
+  function syncDestinationScan(result: DestinationScanResult) {
+    const scan: Scan = { ...result, websiteUrl: result.scannedUrl, review: null }
+    setScans((current) => [scan, ...current.filter((entry) => entry.id !== scan.id)].slice(0, 20))
+    setProjects((current) => {
+      if (current.some((project) => project.id === scan.projectId)) return current
+      return [{ id: scan.projectId, websiteUrl: scan.websiteUrl, createdAt: scan.createdAt }, ...current]
+    })
+  }
+
   async function signOut() {
     await authClient.signOut()
     router.replace('/')
@@ -93,6 +104,7 @@ export function DashboardWorkspace({ name, initialProjects, initialScans, initia
           <a href="#reports"><Search size={17} /> Scan reports <span>{scans.length}</span></a>
           <a href="#search-console"><BarChart3 size={17} /> Search Console</a>
           <a href="#ads"><Megaphone size={17} /> Ads planner <span>{initialDrafts.length}</span></a>
+          <a href="#ads-creatives"><ImagePlus size={17} /> Creative studio <span>{initialCreatives.length}</span></a>
           <a href="/admin"><Sparkles size={17} /> Agency view <ArrowUpRight size={13} /></a>
         </nav>
         <div className="workspace-sidebar-bottom">
@@ -119,7 +131,8 @@ export function DashboardWorkspace({ name, initialProjects, initialScans, initia
           </section>
 
           <GoogleSearchConsoleCard authorizationReturned={authorizationReturned} />
-          <AdsCampaignPlanner initialDrafts={initialDrafts} />
+          <AdsCampaignPlanner initialDrafts={initialDrafts} onDestinationChecked={syncDestinationScan} />
+          <AdsCreativeStudio userId={userId} initialCreatives={initialCreatives} />
 
           {activeScan && <section className="live-report" aria-live="polite" aria-labelledby="live-report-title">
             <div className="live-report-head"><div><span className="panel-kicker">COMPLETED {prettyDate(activeScan.createdAt).toUpperCase()}</span><h2 id="live-report-title">Live scan · {hostLabel(activeScan.websiteUrl)}</h2></div><div className="live-score"><strong>{activeScan.score}</strong><span>/100</span></div></div>
