@@ -4,6 +4,7 @@ import { FormEvent, useState } from 'react'
 import { ArrowUpRight, CircleAlert, CircleCheck, ExternalLink, LoaderCircle, Megaphone, Plus, Search, Trash2 } from 'lucide-react'
 import { createAdsCampaignDraft, deleteAdsCampaignDraft } from '@/app/dashboard/actions'
 import { GoogleAdsReporting } from '@/components/google-ads-reporting'
+import { MetaAdsReporting } from '@/components/meta-ads-reporting'
 import type { AdsCampaignDraftView, AdsCampaignObjective, AdsCampaignPlatform, SeoFinding } from '@/lib/db/schema'
 
 const objectiveLabels: Record<AdsCampaignObjective, string> = {
@@ -143,12 +144,12 @@ export function AdsCampaignPlanner({ initialDrafts, onDestinationChecked }: { in
         <div className="ads-planner-title-wrap">
           <span className="panel-kicker">CAMPAIGN WORKSPACE</span>
           <h2 id="ads-planner-title">Ads planner</h2>
-          <p>Plan campaigns and review live Google Ads and YouTube conversion performance.</p>
+          <p>Plan campaigns and review read-only performance from your connected ad accounts.</p>
         </div>
-        <span className="ads-connection-status"><i aria-hidden="true" /> GOOGLE ADS SUPPORTED</span>
+        <span className="ads-connection-status"><i aria-hidden="true" /> GOOGLE + META ADS SUPPORTED</span>
       </header>
 
-      <GoogleAdsReporting />
+      {platform === 'meta' ? <MetaAdsReporting /> : <GoogleAdsReporting />}
 
       <div className="ads-draft-notice" role="note">
         <CircleAlert size={16} aria-hidden="true" />
