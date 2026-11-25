@@ -4,7 +4,8 @@ import { useState, type FormEvent } from 'react'
 import { ArrowUpRight, BarChart3, ExternalLink, LoaderCircle, RefreshCw, ShieldCheck } from 'lucide-react'
 
 type Site = { siteUrl: string; permissionLevel: string }
-type Row = { date: string; clicks: number; impressions: number; ctr: number; position: number }
+type Dimension = 'date' | 'query' | 'page'
+type Row = { key: string; clicks: number; impressions: number; ctr: number; position: number }
 type Props = { authorizationReturned?: boolean }
 
 function formatSite(siteUrl: string) {
@@ -24,6 +25,8 @@ export function GoogleSearchConsoleCard({ authorizationReturned = false }: Props
   const [sites, setSites] = useState<Site[]>([])
   const [selectedSite, setSelectedSite] = useState('')
   const [rows, setRows] = useState<Row[]>([])
+  const [dimension, setDimension] = useState<Dimension>('query')
+  const [loadedDimension, setLoadedDimension] = useState<Dimension | null>(null)
   const [authorizationRequired, setAuthorizationRequired] = useState(false)
   const [authorizationUrl, setAuthorizationUrl] = useState('')
   const [pending, setPending] = useState<'connect' | 'sites' | 'report' | null>(null)
@@ -34,6 +37,7 @@ export function GoogleSearchConsoleCard({ authorizationReturned = false }: Props
     setPending('sites')
     setError('')
     setRows([])
+    setLoadedDimension(null)
     try {
       const response = await fetch('/api/google/search-console', { cache: 'no-store' })
       const result = await response.json()
@@ -53,16 +57,17 @@ export function GoogleSearchConsoleCard({ authorizationReturned = false }: Props
     }
   }
 
-  async function loadReport(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
+  async function loadReport() {
     if (!selectedSite) return
     setPending('report')
     setError('')
+    setRows([])
+    setLoadedDimension(null)
     try {
       const response = await fetch('/api/google/search-console', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ siteUrl: selectedSite }),
+        body: JSON.stringify({ siteUrl: selectedSite, dimension }),
       })
       const result = await response.json()
       if (!response.ok) {
@@ -70,6 +75,7 @@ export function GoogleSearchConsoleCard({ authorizationReturned = false }: Props
         throw new Error(typeof result.error === 'string' ? result.error : 'Could not load search performance data.')
       }
       setRows(Array.isArray(result.rows) ? result.rows as Row[] : [])
+      setLoadedDimension(dimension)
       setAuthorizationRequired(false)
     } catch (loadError) {
       setError(loadError instanceof Error ? loadError.message : 'Could not load search performance data.')
@@ -130,24 +136,30 @@ export function GoogleSearchConsoleCard({ authorizationReturned = false }: Props
 
       {loaded && sites.length === 0 && <div className="gsc-empty"><BarChart3 size={18} /><span>No Search Console properties are available for this Google account.</span></div>}
 
-      {sites.length > 0 && <form className="gsc-report-form" onSubmit={loadReport}>
+      {sites.length > 0 && <form className="gsc-report-form" onSubmit={(event) => { event.preventDefault(); void loadReport() }}>
         <label htmlFor="gsc-property">Search Console property</label>
         <div className="gsc-property-controls">
-          <select id="gsc-property" value={selectedSite} onChange={(event) => { setSelectedSite(event.target.value); setRows([]) }} disabled={pending !== null}>
+          <select id="gsc-property" value={selectedSite} onChange={(event) => { setSelectedSite(event.target.value); setRows([]); setLoadedDimension(null) }} disabled={pending !== null}>
             {sites.map((site) => <option value={site.siteUrl} key={site.siteUrl}>{formatSite(site.siteUrl)} · {site.permissionLevel.replaceAll('_', ' ').toLowerCase()}</option>)}
           </select>
           <button className="button button-lime" disabled={pending !== null || !selectedSite}>
             {pending === 'report' ? <LoaderCircle className="spin" size={15} /> : <BarChart3 size={15} />}
-            Load 28-day report
+            Load {dimension === 'date' ? 'daily report' : `${dimension} insights`}
           </button>
+        </div>
+        <div className="gsc-dimension-controls" role="group" aria-label="Search Console report view">
+          {(['query', 'page', 'date'] as const).map((view) => <button key={view} type="button" aria-pressed={dimension === view} onClick={() => { setDimension(view); setRows([]); setLoadedDimension(null) }} disabled={pending !== null}>
+            {view === 'query' ? 'Search queries' : view === 'page' ? 'Pages' : 'Daily trend'}
+          </button>)}
         </div>
       </form>}
 
-      {rows.length > 0 && <div className="gsc-results">
-        <div className="gsc-results-heading"><div><span className="panel-kicker">FINALIZED WEB SEARCH DATA</span><b>{formatSite(selectedSite)}</b></div><span>Daily totals · last 28 complete days</span></div>
-        <div className="gsc-table-wrap"><table className="gsc-table"><caption className="sr-only">Google Search Console daily performance for {formatSite(selectedSite)}</caption><thead><tr><th scope="col">Date</th><th scope="col">Clicks</th><th scope="col">Impressions</th><th scope="col">CTR</th><th scope="col">Avg. position</th></tr></thead><tbody>{rows.map((row) => <tr key={row.date}><th scope="row">{formatDate(row.date)}</th><td>{number(row.clicks)}</td><td>{number(row.impressions)}</td><td>{new Intl.NumberFormat('en', { style: 'percent', maximumFractionDigits: 2 }).format(row.ctr)}</td><td>{new Intl.NumberFormat('en', { maximumFractionDigits: 1 }).format(row.position)}</td></tr>)}</tbody></table></div>
+      {loadedDimension !== null && rows.length > 0 && <div className="gsc-results">
+        <div className="gsc-results-heading"><div><span className="panel-kicker">FINALIZED WEB SEARCH DATA</span><b>{formatSite(selectedSite)}</b></div><span>{loadedDimension === 'date' ? 'Daily totals' : `Top ${rows.length} ${loadedDimension === 'query' ? 'queries' : 'pages'}`} · last 28 complete days</span></div>
+        <div className="gsc-table-wrap"><table className="gsc-table"><caption className="sr-only">Google Search Console {loadedDimension} performance for {formatSite(selectedSite)}</caption><thead><tr><th scope="col">{loadedDimension === 'date' ? 'Date' : loadedDimension === 'query' ? 'Search query' : 'Page'}</th><th scope="col">Clicks</th><th scope="col">Impressions</th><th scope="col">CTR</th><th scope="col">Avg. position</th></tr></thead><tbody>{rows.map((row) => <tr key={`${loadedDimension}-${row.key}`}><th scope="row">{loadedDimension === 'date' ? formatDate(row.key) : row.key}</th><td>{number(row.clicks)}</td><td>{number(row.impressions)}</td><td>{new Intl.NumberFormat('en', { style: 'percent', maximumFractionDigits: 2 }).format(row.ctr)}</td><td>{new Intl.NumberFormat('en', { maximumFractionDigits: 1 }).format(row.position)}</td></tr>)}</tbody></table></div>
       </div>}
-      {sites.length > 0 && rows.length === 0 && !pending && !error && <div className="gsc-empty"><BarChart3 size={18} /><span>Load a report to see finalized daily Search Console metrics.</span></div>}
+      {loadedDimension !== null && rows.length === 0 && !pending && !error && <div className="gsc-empty"><BarChart3 size={18} /><span>No finalized {loadedDimension === 'date' ? 'daily performance' : loadedDimension === 'query' ? 'query' : 'page'} data was returned for this property.</span></div>}
+      {sites.length > 0 && loadedDimension === null && rows.length === 0 && !pending && !error && <div className="gsc-empty"><BarChart3 size={18} /><span>Choose queries, pages, or daily trend to explore the last 28 complete days.</span></div>}
       <a className="gsc-provider-link" href="https://search.google.com/search-console" target="_blank" rel="noreferrer">Open Google Search Console <ArrowUpRight size={13} /></a>
     </section>
   )
