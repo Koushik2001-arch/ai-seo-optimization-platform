@@ -1,0 +1,140 @@
+'use client'
+
+import { FormEvent, useState } from 'react'
+import { useRouter } from 'next/navigation'
+import { Activity, ArrowDownToLine, ArrowRight, ArrowUpRight, CircleAlert, CircleCheck, Globe2, LoaderCircle, LogOut, Search, ShieldCheck, Sparkles } from 'lucide-react'
+import { authClient } from '@/lib/auth-client'
+import { SeoReviewPanel } from '@/components/seo-review-panel'
+import type { SeoAiReview, SeoFinding } from '@/lib/db/schema'
+
+type Project = { id: string; websiteUrl: string; createdAt: string }
+type Scan = { id: string; projectId: string; websiteUrl: string; score: number; pagesScanned: number; findings: SeoFinding[]; createdAt: string; review: SeoAiReview | null }
+type Props = { name: string; initialProjects: Project[]; initialScans: Scan[]; initialUrl?: string }
+
+function prettyDate(value: string) {
+  return new Intl.DateTimeFormat('en', { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' }).format(new Date(value))
+}
+
+function hostLabel(value: string) {
+  try { return new URL(value).hostname.replace(/^www\./, '') } catch { return value }
+}
+
+export function DashboardWorkspace({ name, initialProjects, initialScans, initialUrl = '' }: Props) {
+  const router = useRouter()
+  const [url, setUrl] = useState(initialUrl)
+  const [projects, setProjects] = useState(initialProjects)
+  const [scans, setScans] = useState(initialScans)
+  const [activeScan, setActiveScan] = useState<Scan | null>(null)
+  const [pending, setPending] = useState(false)
+  const [error, setError] = useState('')
+
+  async function runScan(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    setError('')
+    setActiveScan(null)
+    setPending(true)
+    try {
+      const response = await fetch('/api/scans', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ url: url.trim() }),
+      })
+      const result = await response.json()
+      if (!response.ok) throw new Error(typeof result.error === 'string' ? result.error : 'The live scan could not be completed.')
+      const scan: Scan = {
+        id: result.id,
+        projectId: result.projectId,
+        websiteUrl: result.scannedUrl,
+        score: result.score,
+        pagesScanned: result.pagesScanned,
+        findings: result.findings,
+        createdAt: result.createdAt,
+        review: null,
+      }
+      setActiveScan(scan)
+      setScans((current) => [scan, ...current].slice(0, 20))
+      setProjects((current) => {
+        const existing = current.find((project) => project.id === scan.projectId)
+        if (existing) return current.map((project) => project.id === scan.projectId ? { ...project, createdAt: scan.createdAt } : project)
+        return [{ id: scan.projectId, websiteUrl: scan.websiteUrl, createdAt: scan.createdAt }, ...current]
+      })
+      setUrl(scan.websiteUrl)
+    } catch (scanError) {
+      setError(scanError instanceof Error ? scanError.message : 'The live scan could not be completed.')
+    } finally {
+      setPending(false)
+    }
+  }
+
+  function syncReview(scanId: string, review: SeoAiReview) {
+    setActiveScan((current) => current?.id === scanId ? { ...current, review } : current)
+    setScans((current) => current.map((scan) => scan.id === scanId ? { ...scan, review } : scan))
+  }
+
+  async function signOut() {
+    await authClient.signOut()
+    router.replace('/')
+    router.refresh()
+  }
+
+  const criticalCount = activeScan?.findings.filter((finding) => finding.severity === 'critical' || finding.severity === 'high').length ?? 0
+
+  return (
+    <main className="workspace-shell">
+      <aside className="workspace-sidebar">
+        <a className="wordmark workspace-brand" href="/" aria-label="Rank Riot home"><span className="mark-icon">R</span> RANK<span className="wordmark-light">RIOT</span><span className="wordmark-period">.</span></a>
+        <div className="workspace-owner"><div className="workspace-avatar">{name.slice(0, 1).toUpperCase()}</div><div><b>{name}</b><small>Personal workspace</small></div></div>
+        <span className="workspace-nav-label">WORKSPACE</span>
+        <nav className="workspace-nav" aria-label="Workspace navigation">
+          <a className="workspace-nav-active" href="#overview"><Activity size={17} /> Overview</a>
+          <a href="#websites"><Globe2 size={17} /> Websites <span>{projects.length}</span></a>
+          <a href="#reports"><Search size={17} /> Scan reports <span>{scans.length}</span></a>
+          <a href="/admin"><Sparkles size={17} /> Agency view <ArrowUpRight size={13} /></a>
+        </nav>
+        <div className="workspace-sidebar-bottom">
+          <div className="workspace-security"><ShieldCheck size={16} /><span><b>Your data is private</b><small>Only your account can see these reports.</small></span></div>
+          <button className="workspace-logout" onClick={signOut}><LogOut size={16} /> Sign out</button>
+        </div>
+      </aside>
+
+      <section className="workspace-main" id="overview">
+        <header className="workspace-topbar"><div><span className="workspace-breadcrumb">Your workspace</span><span className="workspace-separator">/</span> Overview</div><a className="workspace-profile" href="#profile">{name.slice(0, 1).toUpperCase()}</a></header>
+        <div className="workspace-content">
+          <div className="workspace-welcome"><div><span className="panel-kicker">LIVE WEBSITE INTELLIGENCE</span><h1>Let&apos;s make your site easier to find.</h1><p>Run a real crawl, keep every report, and work through the fixes one by one.</p></div><span className="workspace-live"><i /> PRIVATE WORKSPACE</span></div>
+
+          <section className="workspace-scan-card" aria-labelledby="scan-heading">
+            <div className="workspace-scan-copy"><span className="workspace-step">START WITH A LIVE CRAWL</span><h2 id="scan-heading">What should we scan?</h2><p>Rank Riot fetches the public pages on this site and checks technical SEO signals. Your latest report is saved to this account.</p></div>
+            <form className="workspace-scan-form" onSubmit={runScan}>
+              <label className="sr-only" htmlFor="workspace-url">Website address</label>
+              <Globe2 size={18} aria-hidden="true" />
+              <input id="workspace-url" type="url" inputMode="url" autoComplete="url" placeholder="https://yourwebsite.com" value={url} onChange={(event) => setUrl(event.target.value)} required maxLength={2048} disabled={pending} />
+              <button className="button button-lime" disabled={pending}>{pending ? <><LoaderCircle className="spin" size={16} /> Scanning</> : <>Run live scan <ArrowRight size={16} /></>}</button>
+            </form>
+            {pending && <div className="scan-progress" role="status"><span className="scan-progress-bar" /><span>Fetching live pages and checking title, headings, metadata, links, and indexability…</span></div>}
+            {error && <p className="workspace-error" role="alert"><CircleAlert size={16} /> {error}</p>}
+          </section>
+
+          {activeScan && <section className="live-report" aria-live="polite" aria-labelledby="live-report-title">
+            <div className="live-report-head"><div><span className="panel-kicker">COMPLETED {prettyDate(activeScan.createdAt).toUpperCase()}</span><h2 id="live-report-title">Live scan · {hostLabel(activeScan.websiteUrl)}</h2></div><div className="live-score"><strong>{activeScan.score}</strong><span>/100</span></div></div>
+            <div className="live-report-summary"><span><CircleCheck size={15} /> {activeScan.pagesScanned} {activeScan.pagesScanned === 1 ? 'page' : 'pages'} checked</span><span><CircleAlert size={15} /> {criticalCount} high-priority {criticalCount === 1 ? 'issue' : 'issues'}</span></div>
+            <div className="finding-list">{activeScan.findings.map((finding) => <article className={`finding-card finding-${finding.severity}`} key={finding.id}><div className="finding-title-row"><span className="finding-indicator" /><h3>{finding.title}</h3><span className="finding-severity">{finding.severity}</span></div><p>{finding.evidence}</p><div className="finding-recommendation"><b>Next step</b><span>{finding.recommendation}</span></div></article>)}</div>
+            <SeoReviewPanel key={activeScan.id} scanId={activeScan.id} findings={activeScan.findings} initialReview={activeScan.review} onReviewChange={(review) => syncReview(activeScan.id, review)} />
+          </section>}
+
+          <section className="workspace-section" id="websites"><div className="workspace-section-heading"><div><span className="panel-kicker">YOUR SITES</span><h2>Websites</h2></div><span className="workspace-count">{projects.length} saved</span></div>
+            {projects.length ? <div className="workspace-project-list">{projects.map((project) => {
+              const latest = scans.find((scan) => scan.projectId === project.id)
+              return <article className="workspace-project-row" key={project.id}><div className="project-favicon"><Globe2 size={17} /></div><div className="project-info"><a href={project.websiteUrl} target="_blank" rel="noreferrer">{hostLabel(project.websiteUrl)} <ArrowUpRight size={12} /></a><small>Last scan {latest ? prettyDate(latest.createdAt) : 'Not scanned yet'}</small></div>{latest ? <div className="project-score"><b>{latest.score}</b><span>/100</span></div> : <span className="project-pending">Awaiting first scan</span>}<button className="project-rescan" onClick={() => { setUrl(project.websiteUrl); document.getElementById('workspace-url')?.focus() }}>Scan again</button></article>
+            })}</div> : <div className="workspace-empty"><Globe2 size={22} /><p>Your saved sites will appear here after the first scan.</p></div>}
+          </section>
+
+          <section className="workspace-section" id="reports"><div className="workspace-section-heading"><div><span className="panel-kicker">REAL CRAWL HISTORY</span><h2>Recent reports</h2></div><span className="workspace-count">{scans.length} saved</span></div>
+            {scans.length ? <div className="workspace-report-list">{scans.map((scan) => <button className="workspace-report-row" key={scan.id} onClick={() => { setActiveScan(scan); window.scrollTo({ top: 0, behavior: 'smooth' }) }}><span className="report-score">{scan.score}</span><span className="report-summary"><b>{hostLabel(scan.websiteUrl)}</b><small>{scan.pagesScanned} pages · {scan.findings.length} findings</small></span><time>{prettyDate(scan.createdAt)}</time><ArrowRight size={15} /></button>)}</div> : <div className="workspace-empty"><Search size={22} /><p>Your live scan reports will be saved here. Nothing here is sample data.</p></div>}
+          </section>
+
+          <footer className="workspace-footer"><span><ShieldCheck size={14} /> Scan results are technical checks of public pages, not a promise of search ranking.</span><a href="/">Back to Rank Riot <ArrowUpRight size={12} /></a></footer>
+        </div>
+      </section>
+    </main>
+  )
+}
