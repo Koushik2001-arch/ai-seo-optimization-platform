@@ -4,6 +4,7 @@ import './globals.css'
 import './search-console.css'
 import './ads-campaigns.css'
 import './ads-creative-studio.css'
+import './admin.css'
 
 export const metadata: Metadata = {
   title: 'Rank Riot — Live SEO audits and growth workspace',
