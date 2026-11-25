@@ -3,6 +3,7 @@ import type { Metadata, Viewport } from 'next'
 import './globals.css'
 import './search-console.css'
 import './ads-campaigns.css'
+import './meta-ads.css'
 import './ads-creative-studio.css'
 import './admin.css'
 
