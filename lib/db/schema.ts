@@ -132,3 +132,22 @@ export type AdsCampaignDraftView = Omit<AdsCampaignDraft, 'userId' | 'createdAt'
   createdAt: string
   updatedAt: string
 }
+
+export type AdsCreativeSource = 'upload' | 'generated'
+
+export const adsCreatives = pgTable('ads_creatives', {
+  id: text('id').primaryKey(),
+  userId: text('userId').notNull(),
+  pathname: text('pathname').notNull(),
+  filename: text('filename').notNull(),
+  contentType: text('contentType').notNull(),
+  sizeBytes: integer('sizeBytes').notNull(),
+  source: text('source').$type<AdsCreativeSource>().notNull(),
+  prompt: text('prompt'),
+  createdAt: timestamp('createdAt').notNull().defaultNow(),
+})
+
+export type AdsCreative = typeof adsCreatives.$inferSelect
+export type AdsCreativeView = Omit<AdsCreative, 'userId' | 'pathname' | 'createdAt'> & {
+  createdAt: string
+}

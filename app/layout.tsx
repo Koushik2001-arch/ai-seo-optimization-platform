@@ -3,6 +3,7 @@ import type { Metadata, Viewport } from 'next'
 import './globals.css'
 import './search-console.css'
 import './ads-campaigns.css'
+import './ads-creative-studio.css'
 
 export const metadata: Metadata = {
   title: 'Rank Riot — Live SEO audits and growth workspace',
