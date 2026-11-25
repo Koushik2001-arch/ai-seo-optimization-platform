@@ -2,6 +2,7 @@ import { Analytics } from '@vercel/analytics/next'
 import type { Metadata, Viewport } from 'next'
 import './globals.css'
 import './search-console.css'
+import './ads-campaigns.css'
 
 export const metadata: Metadata = {
   title: 'Rank Riot — Live SEO audits and growth workspace',

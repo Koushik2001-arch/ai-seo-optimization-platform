@@ -109,3 +109,26 @@ export const seoAiReviews = pgTable('seo_ai_reviews', {
   createdAt: timestamp('createdAt').notNull().defaultNow(),
   updatedAt: timestamp('updatedAt').notNull().defaultNow(),
 }, (table) => [unique('seo_ai_reviews_user_scan_unique').on(table.userId, table.scanId)])
+
+export type AdsCampaignPlatform = 'meta' | 'google'
+export type AdsCampaignObjective = 'awareness' | 'traffic' | 'leads' | 'sales'
+export type AdsCampaignDraftStatus = 'draft'
+
+export const adsCampaignDrafts = pgTable('ads_campaign_drafts', {
+  id: text('id').primaryKey(),
+  userId: text('userId').notNull(),
+  platform: text('platform').$type<AdsCampaignPlatform>().notNull(),
+  campaignName: text('campaignName').notNull(),
+  objective: text('objective').$type<AdsCampaignObjective>().notNull(),
+  destinationUrl: text('destinationUrl').notNull(),
+  dailyBudgetCents: integer('dailyBudgetCents').notNull(),
+  status: text('status').$type<AdsCampaignDraftStatus>().notNull().default('draft'),
+  createdAt: timestamp('createdAt').notNull().defaultNow(),
+  updatedAt: timestamp('updatedAt').notNull().defaultNow(),
+})
+
+export type AdsCampaignDraft = typeof adsCampaignDrafts.$inferSelect
+export type AdsCampaignDraftView = Omit<AdsCampaignDraft, 'userId' | 'createdAt' | 'updatedAt'> & {
+  createdAt: string
+  updatedAt: string
+}
