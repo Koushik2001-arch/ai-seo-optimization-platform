@@ -9,21 +9,22 @@ type AuthFormProps = { mode: 'sign-in' | 'sign-up'; callbackURL?: string }
 
 export function AuthForm({ mode, callbackURL = '/dashboard' }: AuthFormProps) {
   const router = useRouter()
-  const [name, setName] = useState('')
-  const [email, setEmail] = useState('')
-  const [password, setPassword] = useState('')
   const [error, setError] = useState('')
   const [pending, setPending] = useState(false)
   const isSignUp = mode === 'sign-up'
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    const formData = new FormData(event.currentTarget)
+    const name = String(formData.get('name') ?? '').trim()
+    const email = String(formData.get('email') ?? '').trim()
+    const password = String(formData.get('password') ?? '')
     setError('')
     setPending(true)
     try {
       const result = isSignUp
-        ? await authClient.signUp.email({ name: name.trim(), email: email.trim(), password, callbackURL })
-        : await authClient.signIn.email({ email: email.trim(), password, callbackURL })
+        ? await authClient.signUp.email({ name, email, password, callbackURL })
+        : await authClient.signIn.email({ email, password, callbackURL })
       if (result.error) throw new Error('We could not verify those details. Check them and try again.')
       router.push(callbackURL)
       router.refresh()
@@ -39,16 +40,16 @@ export function AuthForm({ mode, callbackURL = '/dashboard' }: AuthFormProps) {
       {isSignUp && (
         <label>
           Your name
-          <input autoComplete="name" value={name} onChange={(event) => setName(event.target.value)} required maxLength={80} />
+          <input name="name" autoComplete="name" required maxLength={80} />
         </label>
       )}
       <label>
         Email address
-        <input type="email" autoComplete="email" value={email} onChange={(event) => setEmail(event.target.value)} required maxLength={254} />
+        <input name="email" type="email" autoComplete="email" required maxLength={254} />
       </label>
       <label>
         Password
-        <input type="password" autoComplete={isSignUp ? 'new-password' : 'current-password'} value={password} onChange={(event) => setPassword(event.target.value)} required minLength={8} maxLength={128} />
+        <input name="password" type="password" autoComplete={isSignUp ? 'new-password' : 'current-password'} required minLength={8} maxLength={128} />
       </label>
       {error && <p className="auth-error" role="alert">{error}</p>}
       <button className="button button-dark auth-submit" type="submit" disabled={pending}>
