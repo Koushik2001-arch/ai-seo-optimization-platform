@@ -83,7 +83,7 @@ export function MarketingSite() {
 
       <section className="final-cta"><div className="cta-spark">✳</div><div className="eyebrow">READY TO GET OUT THERE?</div><h2>Your next chapter<br/>looks <span>searchable.</span></h2><a href="#audit" className="button button-dark">Start with a free audit <MoveUpRight size={17}/></a><small>No pressure. No jargon. Just a better starting point.</small></section>
 
-      <footer className="site-footer"><a className="wordmark" href="#home"><span className="mark-icon">R</span> RANK<span className="wordmark-light">RIOT</span><span className="wordmark-period">.</span></a><span>GET SEEN. GET CHOSEN. GET GROWING.</span><div><a href="#what">What we do</a><a href="/admin">Agency workspace</a><a href="mailto:hello@rankriot.example">Say hello</a></div><small>© 2026 RANK RIOT · LIVE WORKSPACE</small></footer>
+      <footer className="site-footer"><a className="wordmark" href="#home"><span className="mark-icon">R</span> RANK<span className="wordmark-light">RIOT</span><span className="wordmark-period">.</span></a><span>GET SEEN. GET CHOSEN. GET GROWING.</span><div><a href="#what">What we do</a><a href="/admin">Agency workspace</a><a href="/privacy">Privacy (draft)</a><a href="/terms">Terms (draft)</a><a href="mailto:hello@rankriot.example">Say hello</a></div><small>© 2026 RANK RIOT · LIVE WORKSPACE</small></footer>
     </main>
   )
 }
