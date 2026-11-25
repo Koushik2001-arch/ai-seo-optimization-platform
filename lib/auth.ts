@@ -1,6 +1,8 @@
 import { betterAuth } from 'better-auth'
 import { pool } from '@/lib/db'
 
+const v0PreviewOrigin = 'https://ai-seo-optimization-platform-3a246fa18c92704d.v0.build'
+
 export const auth = betterAuth({
   database: pool,
   baseURL:
@@ -9,7 +11,8 @@ export const auth = betterAuth({
       ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`
       : process.env.VERCEL_URL
         ? `https://${process.env.VERCEL_URL}`
-        : process.env.V0_RUNTIME_URL),
+        : process.env.V0_RUNTIME_URL ??
+          (process.env.NODE_ENV === 'development' ? v0PreviewOrigin : undefined)),
   emailAndPassword: {
     enabled: true,
     autoSignIn: true,
@@ -18,6 +21,7 @@ export const auth = betterAuth({
     ...(process.env.NODE_ENV === 'development'
       ? [
           'http://localhost:3000',
+          v0PreviewOrigin,
           ...(process.env.V0_RUNTIME_URL ? [process.env.V0_RUNTIME_URL] : []),
           ...(process.env.V0_DEV_APP_URL ? [process.env.V0_DEV_APP_URL] : []),
           ...(process.env.V0_BUILD_URL ? [process.env.V0_BUILD_URL] : []),
