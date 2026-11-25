@@ -3,8 +3,8 @@ import type { Metadata, Viewport } from 'next'
 import './globals.css'
 
 export const metadata: Metadata = {
-  title: 'Rank Riot — Get Seen. Get Chosen. Get Growing.',
-  description: 'SEO, GEO and paid social growth for ambitious websites. Get a clearer picture of your visibility and what to improve next.',
+  title: 'Rank Riot — Live SEO audits and growth workspace',
+  description: 'Run live technical SEO scans, save reports to your private workspace, and turn real page findings into a practical action plan.',
   generator: 'v0.app',
   icons: {
     icon: [

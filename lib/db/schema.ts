@@ -1,0 +1,111 @@
+import { jsonb, pgTable, text, timestamp, boolean, integer, unique } from 'drizzle-orm/pg-core'
+
+export const user = pgTable('user', {
+  id: text('id').primaryKey(),
+  name: text('name').notNull(),
+  email: text('email').notNull().unique(),
+  emailVerified: boolean('emailVerified').notNull().default(false),
+  image: text('image'),
+  createdAt: timestamp('createdAt').notNull().defaultNow(),
+  updatedAt: timestamp('updatedAt').notNull().defaultNow(),
+})
+
+export const session = pgTable('session', {
+  id: text('id').primaryKey(),
+  expiresAt: timestamp('expiresAt').notNull(),
+  token: text('token').notNull().unique(),
+  createdAt: timestamp('createdAt').notNull().defaultNow(),
+  updatedAt: timestamp('updatedAt').notNull().defaultNow(),
+  ipAddress: text('ipAddress'),
+  userAgent: text('userAgent'),
+  userId: text('userId').notNull().references(() => user.id, { onDelete: 'cascade' }),
+})
+
+export const account = pgTable('account', {
+  id: text('id').primaryKey(),
+  accountId: text('accountId').notNull(),
+  providerId: text('providerId').notNull(),
+  userId: text('userId').notNull().references(() => user.id, { onDelete: 'cascade' }),
+  accessToken: text('accessToken'),
+  refreshToken: text('refreshToken'),
+  idToken: text('idToken'),
+  accessTokenExpiresAt: timestamp('accessTokenExpiresAt'),
+  refreshTokenExpiresAt: timestamp('refreshTokenExpiresAt'),
+  scope: text('scope'),
+  password: text('password'),
+  createdAt: timestamp('createdAt').notNull().defaultNow(),
+  updatedAt: timestamp('updatedAt').notNull().defaultNow(),
+})
+
+export const verification = pgTable('verification', {
+  id: text('id').primaryKey(),
+  identifier: text('identifier').notNull(),
+  value: text('value').notNull(),
+  expiresAt: timestamp('expiresAt').notNull(),
+  createdAt: timestamp('createdAt').defaultNow(),
+  updatedAt: timestamp('updatedAt').defaultNow(),
+})
+
+export type FindingSeverity = 'critical' | 'high' | 'medium' | 'low' | 'good'
+
+export type SeoFinding = {
+  id: string
+  url: string
+  title: string
+  severity: FindingSeverity
+  evidence: string
+  recommendation: string
+}
+
+export const seoProjects = pgTable('seo_projects', {
+  id: text('id').primaryKey(),
+  userId: text('userId').notNull(),
+  websiteUrl: text('websiteUrl').notNull(),
+  createdAt: timestamp('createdAt').notNull().defaultNow(),
+  updatedAt: timestamp('updatedAt').notNull().defaultNow(),
+}, (table) => [unique('seo_projects_user_website_unique').on(table.userId, table.websiteUrl)])
+
+export const seoScans = pgTable('seo_scans', {
+  id: text('id').primaryKey(),
+  userId: text('userId').notNull(),
+  projectId: text('projectId').notNull(),
+  score: integer('score').notNull(),
+  pagesScanned: integer('pagesScanned').notNull(),
+  findings: jsonb('findings').$type<SeoFinding[]>().notNull(),
+  createdAt: timestamp('createdAt').notNull().defaultNow(),
+})
+
+export type SeoReviewAction = {
+  id: string
+  title: string
+  detail: string
+  expectedOutcome: string
+  findingIds: string[]
+  completed: boolean
+}
+
+export type SeoReviewStage = {
+  id: string
+  title: string
+  priority: 'now' | 'next' | 'later'
+  summary: string
+  actions: SeoReviewAction[]
+}
+
+export type SeoAiReview = {
+  id: string
+  status: 'generating' | 'completed' | 'failed'
+  stages: SeoReviewStage[]
+  createdAt: Date | string
+  updatedAt: Date | string
+}
+
+export const seoAiReviews = pgTable('seo_ai_reviews', {
+  id: text('id').primaryKey(),
+  userId: text('userId').notNull(),
+  scanId: text('scanId').notNull(),
+  status: text('status').$type<SeoAiReview['status']>().notNull().default('generating'),
+  stages: jsonb('stages').$type<SeoReviewStage[]>().notNull(),
+  createdAt: timestamp('createdAt').notNull().defaultNow(),
+  updatedAt: timestamp('updatedAt').notNull().defaultNow(),
+}, (table) => [unique('seo_ai_reviews_user_scan_unique').on(table.userId, table.scanId)])
