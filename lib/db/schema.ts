@@ -78,6 +78,16 @@ export const seoScans = pgTable('seo_scans', {
   createdAt: timestamp('createdAt').notNull().defaultNow(),
 })
 
+export const seoReportShares = pgTable('seo_report_shares', {
+  id: text('id').primaryKey(),
+  userId: text('userId').notNull(),
+  scanId: text('scanId').notNull(),
+  tokenHash: text('tokenHash').notNull().unique(),
+  createdAt: timestamp('createdAt').notNull().defaultNow(),
+  expiresAt: timestamp('expiresAt').notNull(),
+  revokedAt: timestamp('revokedAt'),
+}, (table) => [unique('seo_report_shares_user_scan_unique').on(table.userId, table.scanId)])
+
 export type SeoReviewAction = {
   id: string
   title: string

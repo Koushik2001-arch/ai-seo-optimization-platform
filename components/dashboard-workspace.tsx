@@ -14,10 +14,11 @@ import { SeoReviewPanel } from '@/components/seo-review-panel'
 import { AdsCampaignPlanner } from '@/components/ads-campaign-planner'
 import { AdsCreativeStudio } from '@/components/ads-creative-studio'
 import { CompetitorInsights } from '@/components/competitor-insights'
+import { ShareReportControl } from '@/components/share-report-control'
 import type { AdsCampaignDraftView, AdsCreativeView, SeoAiReview, SeoContentDraftView, SeoFinding } from '@/lib/db/schema'
 
 type Project = { id: string; websiteUrl: string; createdAt: string }
-type Scan = { id: string; projectId: string; websiteUrl: string; score: number; pagesScanned: number; findings: SeoFinding[]; createdAt: string; review: SeoAiReview | null; contentDrafts: SeoContentDraftView[]; partial?: boolean; maxPages?: number }
+type Scan = { id: string; projectId: string; websiteUrl: string; score: number; pagesScanned: number; findings: SeoFinding[]; createdAt: string; review: SeoAiReview | null; contentDrafts: SeoContentDraftView[]; shareExpiresAt?: string | null; partial?: boolean; maxPages?: number }
 type Props = { name: string; userId: string; initialProjects: Project[]; initialScans: Scan[]; initialDrafts: AdsCampaignDraftView[]; initialCreatives: AdsCreativeView[]; initialUrl?: string; authorizationReturned?: boolean; analyticsAuthorizationReturned?: boolean }
 type DestinationScanResult = { id: string; projectId: string; scannedUrl: string; score: number; pagesScanned: number; findings: SeoFinding[]; createdAt: string }
 
@@ -91,6 +92,11 @@ export function DashboardWorkspace({ name, userId, initialProjects, initialScans
     setScans((current) => current.map((scan) => scan.id === scanId ? { ...scan, contentDrafts } : scan))
   }
 
+  function syncShareExpiry(scanId: string, shareExpiresAt: string | null) {
+    setActiveScan((current) => current?.id === scanId ? { ...current, shareExpiresAt } : current)
+    setScans((current) => current.map((scan) => scan.id === scanId ? { ...scan, shareExpiresAt } : scan))
+  }
+
   function syncDestinationScan(result: DestinationScanResult) {
     const scan: Scan = { ...result, websiteUrl: result.scannedUrl, review: null, contentDrafts: [] }
     setScans((current) => [scan, ...current.filter((entry) => entry.id !== scan.id)].slice(0, 20))
@@ -162,6 +168,7 @@ export function DashboardWorkspace({ name, userId, initialProjects, initialScans
 
           {activeScan && <section className="live-report" aria-live="polite" aria-labelledby="live-report-title">
             <div className="live-report-head"><div><span className="panel-kicker">COMPLETED {prettyDate(activeScan.createdAt).toUpperCase()}</span><h2 id="live-report-title">Live scan · {hostLabel(activeScan.websiteUrl)}</h2></div><div className="report-header-actions"><a className="report-print-button" href={`/api/seo-fix-pack?scanId=${encodeURIComponent(activeScan.id)}`}><ArrowDownToLine size={15} /> Download fix pack</a><button className="report-print-button" type="button" onClick={() => window.print()}><ArrowDownToLine size={15} /> Print / save PDF</button><div className="live-score"><span>SEO score</span><strong>{activeScan.score}</strong><span>/100</span></div></div></div>
+            <ShareReportControl key={activeScan.id} scanId={activeScan.id} initialExpiresAt={activeScan.shareExpiresAt ?? null} onShareChange={(expiresAt) => syncShareExpiry(activeScan.id, expiresAt)} />
             <ScanScoreBreakdown findings={activeScan.findings} />
             <div className="live-report-summary"><span><CircleCheck size={15} /> {activeScan.partial ? `Partial crawl · ${activeScan.pagesScanned} of ${activeScan.maxPages ?? MAX_SCAN_PAGES} pages checked` : `${activeScan.pagesScanned} ${activeScan.pagesScanned === 1 ? 'page' : 'pages'} checked`}</span><span><CircleAlert size={15} /> {criticalCount} high-priority {criticalCount === 1 ? 'issue' : 'issues'}</span></div>
             <div className="finding-groups">{findingGroups.map((group) => <section className="finding-group" key={group.title} aria-label={group.title}><header><div><h3>{group.title}</h3><p>{group.detail}</p></div><span>{group.findings.length}</span></header><div className="finding-list">{group.findings.map((finding) => <article className={`finding-card finding-${finding.severity}`} key={finding.id}><div className="finding-title-row"><span className="finding-indicator" /><h4>{finding.title}</h4><span className="finding-severity">{finding.severity}</span></div><small className="finding-category">{finding.category ?? 'on-page'}{finding.element ? ` · ${finding.element}` : ''}</small><p>{finding.evidence}</p><div className="finding-recommendation"><b>Next step</b><span>{finding.recommendation}</span></div></article>)}</div></section>)}</div>

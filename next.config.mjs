@@ -6,6 +6,12 @@ const nextConfig = {
   async headers() {
     return [
       {
+        source: '/share/:token',
+        headers: [
+          { key: 'Cache-Control', value: 'private, no-store' },
+        ],
+      },
+      {
         source: '/:path*',
         headers: [
           { key: 'X-Content-Type-Options', value: 'nosniff' },
