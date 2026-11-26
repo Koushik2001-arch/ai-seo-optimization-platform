@@ -226,3 +226,37 @@ export type AdsCreative = typeof adsCreatives.$inferSelect
 export type AdsCreativeView = Omit<AdsCreative, 'userId' | 'pathname' | 'createdAt'> & {
   createdAt: string
 }
+
+export type SeoScanFrequency = 'weekly' | 'monthly'
+export type SeoScanScheduleStatus = 'scheduled' | 'succeeded' | 'failed' | 'paused'
+
+export const seoScanSchedules = pgTable('seo_scan_schedules', {
+  id: text('id').primaryKey(),
+  userId: text('userId').notNull(),
+  projectId: text('projectId').notNull(),
+  frequency: text('frequency').$type<SeoScanFrequency>().notNull(),
+  nextRunAt: timestamp('nextRunAt').notNull(),
+  lastRunAt: timestamp('lastRunAt'),
+  lastStatus: text('lastStatus').$type<SeoScanScheduleStatus>().notNull().default('scheduled'),
+  consecutiveFailures: integer('consecutiveFailures').notNull().default(0),
+  lastError: text('lastError'),
+  createdAt: timestamp('createdAt').notNull().defaultNow(),
+  updatedAt: timestamp('updatedAt').notNull().defaultNow(),
+}, (table) => [unique('seo_scan_schedules_user_project_unique').on(table.userId, table.projectId)])
+
+export type SeoScanSchedule = typeof seoScanSchedules.$inferSelect
+
+export type SeoScanAlertType = 'scan_failed' | 'scan_recovered' | 'score_regressed'
+
+export const seoScanAlerts = pgTable('seo_scan_alerts', {
+  id: text('id').primaryKey(),
+  userId: text('userId').notNull(),
+  projectId: text('projectId').notNull(),
+  scheduleId: text('scheduleId').notNull(),
+  alertType: text('alertType').$type<SeoScanAlertType>().notNull(),
+  message: text('message').notNull(),
+  isRead: boolean('isRead').notNull().default(false),
+  createdAt: timestamp('createdAt').notNull().defaultNow(),
+})
+
+export type SeoScanAlert = typeof seoScanAlerts.$inferSelect

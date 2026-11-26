@@ -2,7 +2,7 @@
 
 import { FormEvent, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { Activity, ArrowDownToLine, ArrowRight, ArrowUpRight, BarChart3, CircleAlert, CircleCheck, Globe2, ImagePlus, LoaderCircle, LogOut, Megaphone, Search, ShieldCheck, Sparkles } from 'lucide-react'
+import { Activity, ArrowDownToLine, ArrowRight, ArrowUpRight, BarChart3, Clock3, CircleAlert, CircleCheck, Globe2, ImagePlus, LoaderCircle, LogOut, Megaphone, Search, ShieldCheck, Sparkles } from 'lucide-react'
 import { authClient } from '@/lib/auth-client'
 import { consumeScanResponse } from '@/lib/seo/consume-scan-stream'
 import { MAX_SCAN_PAGES } from '@/lib/seo/constants'
@@ -15,11 +15,14 @@ import { AdsCampaignPlanner } from '@/components/ads-campaign-planner'
 import { AdsCreativeStudio } from '@/components/ads-creative-studio'
 import { CompetitorInsights } from '@/components/competitor-insights'
 import { ShareReportControl } from '@/components/share-report-control'
-import type { AdsCampaignDraftView, AdsCreativeView, SeoAiReview, SeoContentDraftView, SeoFinding } from '@/lib/db/schema'
+import { ScanSchedulePanel } from '@/components/scan-schedule-panel'
+import type { AdsCampaignDraftView, AdsCreativeView, SeoAiReview, SeoContentDraftView, SeoFinding, SeoScanAlertType, SeoScanFrequency, SeoScanScheduleStatus } from '@/lib/db/schema'
 
 type Project = { id: string; websiteUrl: string; createdAt: string }
 type Scan = { id: string; projectId: string; websiteUrl: string; score: number; pagesScanned: number; findings: SeoFinding[]; createdAt: string; review: SeoAiReview | null; contentDrafts: SeoContentDraftView[]; shareExpiresAt?: string | null; partial?: boolean; maxPages?: number }
-type Props = { name: string; userId: string; initialProjects: Project[]; initialScans: Scan[]; initialDrafts: AdsCampaignDraftView[]; initialCreatives: AdsCreativeView[]; initialUrl?: string; authorizationReturned?: boolean; analyticsAuthorizationReturned?: boolean }
+type Schedule = { id: string; projectId: string; frequency: SeoScanFrequency; nextRunAt: string; lastRunAt: string | null; lastStatus: SeoScanScheduleStatus; consecutiveFailures: number; lastError: string | null }
+type Alert = { id: string; projectId: string; alertType: SeoScanAlertType; message: string; isRead: boolean; createdAt: string }
+type Props = { name: string; userId: string; initialProjects: Project[]; initialScans: Scan[]; initialDrafts: AdsCampaignDraftView[]; initialCreatives: AdsCreativeView[]; initialSchedules: Schedule[]; initialAlerts: Alert[]; initialUrl?: string; authorizationReturned?: boolean; analyticsAuthorizationReturned?: boolean }
 type DestinationScanResult = { id: string; projectId: string; scannedUrl: string; score: number; pagesScanned: number; findings: SeoFinding[]; createdAt: string }
 
 function prettyDate(value: string) {
@@ -30,7 +33,7 @@ function hostLabel(value: string) {
   try { return new URL(value).hostname.replace(/^www\./, '') } catch { return value }
 }
 
-export function DashboardWorkspace({ name, userId, initialProjects, initialScans, initialDrafts, initialCreatives, initialUrl = '', authorizationReturned = false, analyticsAuthorizationReturned = false }: Props) {
+export function DashboardWorkspace({ name, userId, initialProjects, initialScans, initialDrafts, initialCreatives, initialSchedules, initialAlerts, initialUrl = '', authorizationReturned = false, analyticsAuthorizationReturned = false }: Props) {
   const router = useRouter()
   const [url, setUrl] = useState(initialUrl)
   const [projects, setProjects] = useState(initialProjects)
@@ -130,6 +133,7 @@ export function DashboardWorkspace({ name, userId, initialProjects, initialScans
           <a className="workspace-nav-active" href="#overview"><Activity size={17} /> Overview</a>
           <a href="#websites"><Globe2 size={17} /> Websites <span>{projects.length}</span></a>
           <a href="#reports"><Search size={17} /> Scan reports <span>{scans.length}</span></a>
+          <a href="#scheduled-scans"><Clock3 size={17} /> Monitoring</a>
           <a href="#search-console"><BarChart3 size={17} /> Keyword rankings</a>
           <a href="#competitor-insights"><Globe2 size={17} /> Competitor insights</a>
           <a href="#google-analytics"><BarChart3 size={17} /> Analytics</a>
@@ -181,6 +185,8 @@ export function DashboardWorkspace({ name, userId, initialProjects, initialScans
               return <article className="workspace-project-row" key={project.id}><div className="project-favicon"><Globe2 size={17} /></div><div className="project-info"><a href={project.websiteUrl} target="_blank" rel="noreferrer">{hostLabel(project.websiteUrl)} <ArrowUpRight size={12} /></a><small>Last scan {latest ? prettyDate(latest.createdAt) : 'Not scanned yet'}</small></div>{latest ? <div className="project-score"><b>{latest.score}</b><span>/100</span></div> : <span className="project-pending">Awaiting first scan</span>}<button className="project-rescan" onClick={() => { setUrl(project.websiteUrl); document.getElementById('workspace-url')?.focus() }}>Scan again</button></article>
             })}</div> : <div className="workspace-empty"><Globe2 size={22} /><p>Your saved sites will appear here after the first scan.</p></div>}
           </section>
+
+          <ScanSchedulePanel projects={projects} schedules={initialSchedules} alerts={initialAlerts} />
 
           <section className="workspace-section" id="reports"><div className="workspace-section-heading"><div><span className="panel-kicker">REAL CRAWL HISTORY</span><h2>Recent reports</h2></div><span className="workspace-count">{scans.length} saved</span></div>
             {scans.length ? <div className="workspace-report-list">{scans.map((scan) => <button className="workspace-report-row" key={scan.id} onClick={() => { setActiveScan(scan); window.scrollTo({ top: 0, behavior: 'smooth' }) }}><span className="report-score">{scan.score}</span><span className="report-summary"><b>{hostLabel(scan.websiteUrl)}</b><small>{scan.pagesScanned} pages · {scan.findings.length} findings</small></span><time>{prettyDate(scan.createdAt)}</time><ArrowRight size={15} /></button>)}</div> : <div className="workspace-empty"><Search size={22} /><p>Your live scan reports will be saved here. Nothing here is sample data.</p></div>}
