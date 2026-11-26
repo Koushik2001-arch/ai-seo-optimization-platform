@@ -189,6 +189,7 @@ export function DashboardWorkspace({ name, userId, initialProjects, initialScans
           <ScanSchedulePanel projects={projects} schedules={initialSchedules} alerts={initialAlerts} />
 
           <section className="workspace-section" id="reports"><div className="workspace-section-heading"><div><span className="panel-kicker">REAL CRAWL HISTORY</span><h2>Recent reports</h2></div><span className="workspace-count">{scans.length} saved</span></div>
+            <nav className="report-export-actions" aria-label="Download scan summaries"><a className="report-print-button" href="/api/seo-reports?period=weekly"><ArrowDownToLine size={14} /> Weekly · 7 days CSV</a><a className="report-print-button" href="/api/seo-reports?period=monthly"><ArrowDownToLine size={14} /> Monthly · 30 days CSV</a></nav>
             {scans.length ? <div className="workspace-report-list">{scans.map((scan) => <button className="workspace-report-row" key={scan.id} onClick={() => { setActiveScan(scan); window.scrollTo({ top: 0, behavior: 'smooth' }) }}><span className="report-score">{scan.score}</span><span className="report-summary"><b>{hostLabel(scan.websiteUrl)}</b><small>{scan.pagesScanned} pages · {scan.findings.length} findings</small></span><time>{prettyDate(scan.createdAt)}</time><ArrowRight size={15} /></button>)}</div> : <div className="workspace-empty"><Search size={22} /><p>Your live scan reports will be saved here. Nothing here is sample data.</p></div>}
           </section>
 
