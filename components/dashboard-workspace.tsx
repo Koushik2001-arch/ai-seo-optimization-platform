@@ -6,6 +6,7 @@ import { Activity, ArrowDownToLine, ArrowRight, ArrowUpRight, BarChart3, Clock3,
 import { authClient } from '@/lib/auth-client'
 import { consumeScanResponse } from '@/lib/seo/consume-scan-stream'
 import { MAX_SCAN_PAGES } from '@/lib/seo/constants'
+import { getProjectScanFreshness } from '@/lib/seo/schedules'
 import type { ScanProgress } from '@/lib/seo/types'
 import { GoogleSearchConsoleCard } from '@/components/google-search-console-card'
 import { GoogleAnalyticsCard } from '@/components/google-analytics-card'
@@ -18,11 +19,11 @@ import { ShareReportControl } from '@/components/share-report-control'
 import { ScanSchedulePanel } from '@/components/scan-schedule-panel'
 import type { AdsCampaignDraftView, AdsCreativeView, SeoAiReview, SeoContentDraftView, SeoFinding, SeoScanAlertType, SeoScanFrequency, SeoScanScheduleStatus } from '@/lib/db/schema'
 
-type Project = { id: string; websiteUrl: string; createdAt: string }
+type Project = { id: string; websiteUrl: string; lastScannedAt: string | null; latestScore: number | null }
 type Scan = { id: string; projectId: string; websiteUrl: string; score: number; pagesScanned: number; findings: SeoFinding[]; createdAt: string; review: SeoAiReview | null; contentDrafts: SeoContentDraftView[]; shareExpiresAt?: string | null; partial?: boolean; maxPages?: number }
 type Schedule = { id: string; projectId: string; frequency: SeoScanFrequency; nextRunAt: string; lastRunAt: string | null; lastStatus: SeoScanScheduleStatus; consecutiveFailures: number; lastError: string | null }
 type Alert = { id: string; projectId: string; alertType: SeoScanAlertType; message: string; isRead: boolean; createdAt: string }
-type Props = { name: string; userId: string; initialProjects: Project[]; initialScans: Scan[]; initialDrafts: AdsCampaignDraftView[]; initialCreatives: AdsCreativeView[]; initialSchedules: Schedule[]; initialAlerts: Alert[]; initialUrl?: string; authorizationReturned?: boolean; analyticsAuthorizationReturned?: boolean }
+type Props = { name: string; userId: string; initialProjects: Project[]; initialScans: Scan[]; initialDrafts: AdsCampaignDraftView[]; initialCreatives: AdsCreativeView[]; initialSchedules: Schedule[]; initialAlerts: Alert[]; initialNow: string; initialUrl?: string; authorizationReturned?: boolean; analyticsAuthorizationReturned?: boolean }
 type DestinationScanResult = { id: string; projectId: string; scannedUrl: string; score: number; pagesScanned: number; findings: SeoFinding[]; createdAt: string }
 
 function prettyDate(value: string) {
@@ -33,7 +34,7 @@ function hostLabel(value: string) {
   try { return new URL(value).hostname.replace(/^www\./, '') } catch { return value }
 }
 
-export function DashboardWorkspace({ name, userId, initialProjects, initialScans, initialDrafts, initialCreatives, initialSchedules, initialAlerts, initialUrl = '', authorizationReturned = false, analyticsAuthorizationReturned = false }: Props) {
+export function DashboardWorkspace({ name, userId, initialProjects, initialScans, initialDrafts, initialCreatives, initialSchedules, initialAlerts, initialNow, initialUrl = '', authorizationReturned = false, analyticsAuthorizationReturned = false }: Props) {
   const router = useRouter()
   const [url, setUrl] = useState(initialUrl)
   const [projects, setProjects] = useState(initialProjects)
@@ -73,8 +74,8 @@ export function DashboardWorkspace({ name, userId, initialProjects, initialScans
       setScans((current) => [scan, ...current].slice(0, 20))
       setProjects((current) => {
         const existing = current.find((project) => project.id === scan.projectId)
-        if (existing) return current.map((project) => project.id === scan.projectId ? { ...project, createdAt: scan.createdAt } : project)
-        return [{ id: scan.projectId, websiteUrl: scan.websiteUrl, createdAt: scan.createdAt }, ...current]
+        if (existing) return current.map((project) => project.id === scan.projectId ? { ...project, lastScannedAt: scan.createdAt, latestScore: scan.score } : project)
+        return [{ id: scan.projectId, websiteUrl: scan.websiteUrl, lastScannedAt: scan.createdAt, latestScore: scan.score }, ...current]
       })
       setUrl(scan.websiteUrl)
     } catch (scanError) {
@@ -104,8 +105,12 @@ export function DashboardWorkspace({ name, userId, initialProjects, initialScans
     const scan: Scan = { ...result, websiteUrl: result.scannedUrl, review: null, contentDrafts: [] }
     setScans((current) => [scan, ...current.filter((entry) => entry.id !== scan.id)].slice(0, 20))
     setProjects((current) => {
-      if (current.some((project) => project.id === scan.projectId)) return current
-      return [{ id: scan.projectId, websiteUrl: scan.websiteUrl, createdAt: scan.createdAt }, ...current]
+      if (current.some((project) => project.id === scan.projectId)) {
+        return current.map((project) => project.id === scan.projectId
+          ? { ...project, lastScannedAt: scan.createdAt, latestScore: scan.score }
+          : project)
+      }
+      return [{ id: scan.projectId, websiteUrl: scan.websiteUrl, lastScannedAt: scan.createdAt, latestScore: scan.score }, ...current]
     })
   }
 
@@ -115,6 +120,8 @@ export function DashboardWorkspace({ name, userId, initialProjects, initialScans
     router.refresh()
   }
 
+  const freshnessNow = new Date(initialNow)
+  const scheduleByProject = new Map(initialSchedules.map((schedule) => [schedule.projectId, schedule]))
   const criticalCount = activeScan?.findings.filter((finding) => finding.severity === 'critical' || finding.severity === 'high').length ?? 0
   const findingGroups = activeScan ? [
     { title: 'Fix first', detail: 'Critical and high-impact issues that can block visibility.', findings: activeScan.findings.filter((finding) => finding.severity === 'critical' || finding.severity === 'high') },
@@ -181,8 +188,8 @@ export function DashboardWorkspace({ name, userId, initialProjects, initialScans
 
           <section className="workspace-section" id="websites"><div className="workspace-section-heading"><div><span className="panel-kicker">YOUR SITES</span><h2>Websites</h2></div><span className="workspace-count">{projects.length} saved</span></div>
             {projects.length ? <div className="workspace-project-list">{projects.map((project) => {
-              const latest = scans.find((scan) => scan.projectId === project.id)
-              return <article className="workspace-project-row" key={project.id}><div className="project-favicon"><Globe2 size={17} /></div><div className="project-info"><a href={project.websiteUrl} target="_blank" rel="noreferrer">{hostLabel(project.websiteUrl)} <ArrowUpRight size={12} /></a><small>Last scan {latest ? prettyDate(latest.createdAt) : 'Not scanned yet'}</small></div>{latest ? <div className="project-score"><b>{latest.score}</b><span>/100</span></div> : <span className="project-pending">Awaiting first scan</span>}<button className="project-rescan" onClick={() => { setUrl(project.websiteUrl); document.getElementById('workspace-url')?.focus() }}>Scan again</button></article>
+              const freshness = getProjectScanFreshness(project.lastScannedAt, scheduleByProject.get(project.id), freshnessNow)
+              return <article className="workspace-project-row" key={project.id}><div className="project-favicon"><Globe2 size={17} /></div><div className="project-info"><a href={project.websiteUrl} target="_blank" rel="noreferrer">{hostLabel(project.websiteUrl)} <ArrowUpRight size={12} /></a><small>Last scan {project.lastScannedAt ? prettyDate(project.lastScannedAt) : 'Not scanned yet'}</small><span className={`schedule-status schedule-status-${freshness.tone}`} aria-label={`Scan freshness: ${freshness.label}`}>{freshness.label}</span></div><div className="project-score"><b>{project.latestScore ?? '—'}</b>{project.latestScore !== null && <span>/100</span>}</div><button className="project-rescan" onClick={() => { setUrl(project.websiteUrl); document.getElementById('workspace-url')?.focus() }}>Scan again</button></article>
             })}</div> : <div className="workspace-empty"><Globe2 size={22} /><p>Your saved sites will appear here after the first scan.</p></div>}
           </section>
 

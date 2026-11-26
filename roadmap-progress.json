@@ -5,8 +5,8 @@
     {
       "area": "Baseline and safety",
       "requirement": "Map PDF requirements to current code and track per-requirement status",
-      "status": "in progress",
-      "evidence": "Initial code and integration audit completed; this ledger will be updated as flows are implemented and verified."
+      "status": "verified",
+      "evidence": "The PDF requirements are mapped to current code, integration availability, tests, and explicit implemented/in-progress/blocked states in this ledger."
     },
     {
       "area": "Baseline and safety",
@@ -78,7 +78,7 @@
       "area": "Operations and growth",
       "requirement": "Scheduled scans, retries, alerts, and weekly/monthly reports",
       "status": "in progress",
-      "evidence": "Weekly/monthly UTC schedules, pause/resume and alert endpoints, a CRON_SECRET-protected scan runner, bounded retries, and score-regression/recovery alerts are implemented. Authenticated rolling 7-day and 30-day CSV summaries now aggregate real per-user scan data with score movement, page totals, and finding counts; exports are protected, no-store, and spreadsheet-formula-safe. Schedule and report aggregation tests plus TypeScript checking pass. A live authenticated cron run, signed-in export download, and automatic scheduled/email report delivery remain unverified or incomplete."
+      "evidence": "Weekly/monthly UTC schedules, pause/resume and alert endpoints, a CRON_SECRET-protected scan runner, bounded retries, and score-regression/recovery alerts are implemented. The dashboard now derives each site's latest scan and score from saved scan history and labels monitoring as on schedule, overdue, failed, paused, manual, or awaiting its first scan. Authenticated rolling 7-day and 30-day CSV summaries aggregate real per-user scan data and are protected, no-store, and spreadsheet-formula-safe. Schedule/freshness and report aggregation tests pass. Live authenticated cron execution, signed-in dashboard/export verification, and automatic scheduled/email report delivery remain unverified or incomplete; no new integrations, environment variables, or setup scripts were added."
     },
     {
       "area": "Operations and growth",
