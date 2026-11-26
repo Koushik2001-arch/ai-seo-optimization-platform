@@ -13,10 +13,10 @@ import { ScanScoreBreakdown } from '@/components/scan-score-breakdown'
 import { SeoReviewPanel } from '@/components/seo-review-panel'
 import { AdsCampaignPlanner } from '@/components/ads-campaign-planner'
 import { AdsCreativeStudio } from '@/components/ads-creative-studio'
-import type { AdsCampaignDraftView, AdsCreativeView, SeoAiReview, SeoFinding } from '@/lib/db/schema'
+import type { AdsCampaignDraftView, AdsCreativeView, SeoAiReview, SeoContentDraftView, SeoFinding } from '@/lib/db/schema'
 
 type Project = { id: string; websiteUrl: string; createdAt: string }
-type Scan = { id: string; projectId: string; websiteUrl: string; score: number; pagesScanned: number; findings: SeoFinding[]; createdAt: string; review: SeoAiReview | null; partial?: boolean; maxPages?: number }
+type Scan = { id: string; projectId: string; websiteUrl: string; score: number; pagesScanned: number; findings: SeoFinding[]; createdAt: string; review: SeoAiReview | null; contentDrafts: SeoContentDraftView[]; partial?: boolean; maxPages?: number }
 type Props = { name: string; userId: string; initialProjects: Project[]; initialScans: Scan[]; initialDrafts: AdsCampaignDraftView[]; initialCreatives: AdsCreativeView[]; initialUrl?: string; authorizationReturned?: boolean; analyticsAuthorizationReturned?: boolean }
 type DestinationScanResult = { id: string; projectId: string; scannedUrl: string; score: number; pagesScanned: number; findings: SeoFinding[]; createdAt: string }
 
@@ -60,6 +60,7 @@ export function DashboardWorkspace({ name, userId, initialProjects, initialScans
         findings: result.findings,
         createdAt: result.createdAt,
         review: null,
+        contentDrafts: [],
         partial: result.partial,
         maxPages: result.maxPages,
       }
@@ -84,8 +85,13 @@ export function DashboardWorkspace({ name, userId, initialProjects, initialScans
     setScans((current) => current.map((scan) => scan.id === scanId ? { ...scan, review } : scan))
   }
 
+  function syncContentDrafts(scanId: string, contentDrafts: SeoContentDraftView[]) {
+    setActiveScan((current) => current?.id === scanId ? { ...current, contentDrafts } : current)
+    setScans((current) => current.map((scan) => scan.id === scanId ? { ...scan, contentDrafts } : scan))
+  }
+
   function syncDestinationScan(result: DestinationScanResult) {
-    const scan: Scan = { ...result, websiteUrl: result.scannedUrl, review: null }
+    const scan: Scan = { ...result, websiteUrl: result.scannedUrl, review: null, contentDrafts: [] }
     setScans((current) => [scan, ...current.filter((entry) => entry.id !== scan.id)].slice(0, 20))
     setProjects((current) => {
       if (current.some((project) => project.id === scan.projectId)) return current
@@ -156,7 +162,7 @@ export function DashboardWorkspace({ name, userId, initialProjects, initialScans
             <ScanScoreBreakdown findings={activeScan.findings} />
             <div className="live-report-summary"><span><CircleCheck size={15} /> {activeScan.partial ? `Partial crawl · ${activeScan.pagesScanned} of ${activeScan.maxPages ?? MAX_SCAN_PAGES} pages checked` : `${activeScan.pagesScanned} ${activeScan.pagesScanned === 1 ? 'page' : 'pages'} checked`}</span><span><CircleAlert size={15} /> {criticalCount} high-priority {criticalCount === 1 ? 'issue' : 'issues'}</span></div>
             <div className="finding-groups">{findingGroups.map((group) => <section className="finding-group" key={group.title} aria-label={group.title}><header><div><h3>{group.title}</h3><p>{group.detail}</p></div><span>{group.findings.length}</span></header><div className="finding-list">{group.findings.map((finding) => <article className={`finding-card finding-${finding.severity}`} key={finding.id}><div className="finding-title-row"><span className="finding-indicator" /><h4>{finding.title}</h4><span className="finding-severity">{finding.severity}</span></div><small className="finding-category">{finding.category ?? 'on-page'}{finding.element ? ` · ${finding.element}` : ''}</small><p>{finding.evidence}</p><div className="finding-recommendation"><b>Next step</b><span>{finding.recommendation}</span></div></article>)}</div></section>)}</div>
-            <SeoReviewPanel key={activeScan.id} scanId={activeScan.id} findings={activeScan.findings} initialReview={activeScan.review} onReviewChange={(review) => syncReview(activeScan.id, review)} />
+            <SeoReviewPanel key={activeScan.id} scanId={activeScan.id} findings={activeScan.findings} initialReview={activeScan.review} initialContentDrafts={activeScan.contentDrafts} onReviewChange={(review) => syncReview(activeScan.id, review)} onContentDraftsChange={(drafts) => syncContentDrafts(activeScan.id, drafts)} />
           </section>}
 
           <section className="workspace-section" id="websites"><div className="workspace-section-heading"><div><span className="panel-kicker">YOUR SITES</span><h2>Websites</h2></div><span className="workspace-count">{projects.length} saved</span></div>
