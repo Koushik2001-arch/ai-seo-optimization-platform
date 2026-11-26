@@ -8,6 +8,7 @@ export function ScanScoreBreakdown({ findings }: { findings: SeoFinding[] }) {
   const scoreCards = [
     { label: 'SEO score', value: breakdown.seoScore, detail: 'Technical, on-page, response, and schema signals' },
     { label: 'GEO readiness', value: breakdown.geoScore, detail: 'AI crawler access, answer structure, and entity signals' },
+    ...(breakdown.localScore === null ? [] : [{ label: 'Local readiness', value: breakdown.localScore, detail: 'Local business identity and contact signals from the crawl' }]),
   ]
 
   return (
@@ -37,7 +38,7 @@ export function ScanScoreBreakdown({ findings }: { findings: SeoFinding[] }) {
           </div>
         ))}
       </div>
-      <p className="scan-score-caveat">Scores reflect checks on fetched HTML. Response time is not a Core Web Vital; keyword positions, Google Business Profile data, and actual AI citations are not measured by this scan.</p>
+      <p className="scan-score-caveat">Scores reflect checks on fetched HTML. Local readiness uses public page and structured-data signals only; this scan does not check Google Business Profile, third-party listings, or actual AI citations. Response time is not a Core Web Vital.</p>
     </section>
   )
 }
