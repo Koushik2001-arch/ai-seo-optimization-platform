@@ -89,14 +89,14 @@
     {
       "area": "Teams, admin, and production hardening",
       "requirement": "Workspace membership, roles, approvals/comments, agency branding and billing views",
-      "status": "blocked by external access/approval",
-      "evidence": "Current workspace and admin surfaces are personal/admin overview views; multi-member roles, shared approvals/comments, and agency branding are not present in reviewed code. These require new application tables and schema deployment; no migration or setup script was authorized, so implementation is deferred rather than backed by non-persistent or client-only state."
+      "status": "in progress",
+      "evidence": "Live Neon schema includes persistent workspace approval requests, comments, and settings for brand name, HTTPS logo URL, and accent color. Workspace members can submit review requests and comments; owners/admins can approve or request changes and manage branding. Approval history is retained when a creator account is deleted by anonymizing the creator reference. The 24-test suite and TypeScript check pass; browser verification confirmed unauthenticated dashboard access redirects to sign-in. Authenticated multi-user end-to-end use and billing views remain pending."
     },
     {
       "area": "Teams, admin, and production hardening",
       "requirement": "Protected admin operations and audit logs",
       "status": "in progress",
-      "evidence": "Admin routes require a verified email matching the ADMIN_EMAILS allowlist; unit tests cover normalization and rejection cases. Broader protected admin operations and audit logging are not present in reviewed files."
+      "evidence": "Admin routes require a verified email matching the ADMIN_EMAILS allowlist; unit tests cover normalization and rejection cases. Workspace membership and invitation actions write audit entries, but broader protected platform-admin operations and audit coverage remain incomplete."
     },
     {
       "area": "Teams, admin, and production hardening",
@@ -108,7 +108,7 @@
       "area": "End-to-end acceptance",
       "requirement": "Typecheck/build, migration, auth, browser E2E, and end-to-end journey verification",
       "status": "in progress",
-      "evidence": "All 21 current Node tests and TypeScript checking pass. The production build passed before the latest cleanup/admin hardening edits and was not rerun per the user's no-scripts preference. Browser inspection confirmed the public homepage renders and unauthenticated dashboard access redirects to sign-in. Authenticated deletion, migration checks, and the full scan-to-analytics/ads journey remain unverified; no migration or setup scripts were applied per user preference."
+      "evidence": "The latest Node test run passed all 24 tests (0 failures), and TypeScript checking passed with `pnpm exec tsc --noEmit` on 2026-11-26. The production build passed before the latest cleanup/admin hardening edits and was not rerun per the user's no-scripts preference. Browser inspection confirmed the public homepage renders and unauthenticated dashboard access redirects to sign-in. Authenticated deletion, migration checks, and the full scan-to-analytics/ads journey remain unverified; no migration or setup scripts were applied per user preference."
     }
   ]
 }

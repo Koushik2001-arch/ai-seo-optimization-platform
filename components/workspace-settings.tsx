@@ -2,12 +2,17 @@
 
 import { useState } from 'react'
 import { ArrowDown, Clipboard, LoaderCircle, Plus, ShieldCheck, Users } from 'lucide-react'
+import { WorkspaceEngagement } from '@/components/workspace-engagement'
 
 type Role = 'owner' | 'admin' | 'editor' | 'viewer'
 type Workspace = { id: string; name: string; role: Role }
 type Member = { id: string; name: string; email: string; role: Role; isSelf: boolean; createdAt: string }
 type AuditEntry = { id: string; actorName: string | null; action: string; targetType: string; metadata: Record<string, unknown>; createdAt: string }
 type WorkspaceData = { workspaces: Workspace[]; workspace: Workspace; members: Member[]; auditLogs: AuditEntry[]; canManage: boolean }
+type ApprovalRequest = { id: string; title: string; description: string; status: 'pending' | 'approved' | 'changes_requested'; decisionNote: string | null; createdAt: string; updatedAt: string; createdByName: string | null }
+type WorkspaceComment = { id: string; requestId: string; body: string; createdAt: string; authorName: string | null }
+type WorkspaceBranding = { brandName: string; logoUrl: string | null; brandColor: string; updatedAt: string | null }
+type EngagementData = { role: Role; requests: ApprovalRequest[]; comments: WorkspaceComment[]; branding: WorkspaceBranding }
 
 type Props = { inviteToken?: string }
 
@@ -24,6 +29,11 @@ function describeAction(entry: AuditEntry) {
   if (entry.action === 'invitation.accepted') return `${String(metadata.email ?? 'A member')} joined as ${String(metadata.role ?? 'member')}`
   if (entry.action === 'member.role_changed') return `Changed ${String(metadata.email ?? 'a member')} from ${String(metadata.from ?? 'member')} to ${String(metadata.to ?? 'member')}`
   if (entry.action === 'member.removed') return `Removed ${String(metadata.email ?? 'a member')}`
+  if (entry.action === 'approval.created') return `Submitted “${String(metadata.title ?? 'a review request')}” for approval`
+  if (entry.action === 'approval.approved') return `Approved “${String(metadata.title ?? 'a review request')}”`
+  if (entry.action === 'approval.changes_requested') return `Requested changes to “${String(metadata.title ?? 'a review request')}”`
+  if (entry.action === 'approval.comment_added') return 'Commented on a review request'
+  if (entry.action === 'workspace.branding_updated') return 'Updated workspace branding'
   return entry.action.replaceAll('.', ' ')
 }
 
@@ -35,6 +45,7 @@ async function parseResponse<T>(response: Response): Promise<T & { error?: strin
 
 export function WorkspaceSettings({ inviteToken }: Props) {
   const [data, setData] = useState<WorkspaceData | null>(null)
+  const [engagement, setEngagement] = useState<EngagementData | null>(null)
   const [loading, setLoading] = useState(false)
   const [pending, setPending] = useState(false)
   const [error, setError] = useState('')
@@ -44,21 +55,25 @@ export function WorkspaceSettings({ inviteToken }: Props) {
   const [role, setRole] = useState<Role>('editor')
   const [inviteLink, setInviteLink] = useState('')
 
-  async function loadWorkspace(workspaceId?: string) {
+  async function loadWorkspace(workspaceId?: string): Promise<boolean> {
     setLoading(true)
     setError('')
     try {
       const query = workspaceId ? `?workspaceId=${encodeURIComponent(workspaceId)}` : ''
       const result = await parseResponse<WorkspaceData>(await fetch(`/api/workspaces${query}`, { cache: 'no-store' }))
+      const reviewData = await parseResponse<EngagementData>(await fetch(`/api/workspaces/engagement?workspaceId=${encodeURIComponent(result.workspace.id)}`, { cache: 'no-store' }))
       setData(result)
+      setEngagement(reviewData)
+      return true
     } catch (requestError) {
       setError(requestError instanceof Error ? requestError.message : 'Workspace data could not be loaded.')
+      return false
     } finally {
       setLoading(false)
     }
   }
 
-  async function submitAction(action: string, values: Record<string, unknown>) {
+  async function submitAction(action: string, values: Record<string, unknown>): Promise<boolean> {
     setPending(true)
     setError('')
     setNotice('')
@@ -82,8 +97,37 @@ export function WorkspaceSettings({ inviteToken }: Props) {
         setNotice(action === 'remove-member' ? 'Member removed.' : 'Member access updated.')
         await loadWorkspace(data.workspace.id)
       }
+      return true
     } catch (requestError) {
       setError(requestError instanceof Error ? requestError.message : 'Workspace action failed.')
+      return false
+    } finally {
+      setPending(false)
+    }
+  }
+
+  async function submitEngagementAction(action: string, values: Record<string, unknown>): Promise<boolean> {
+    setPending(true)
+    setError('')
+    setNotice('')
+    try {
+      await parseResponse(await fetch('/api/workspaces/engagement', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ action, ...values }),
+      }))
+      const messages: Record<string, string> = {
+        'create-request': 'Review request submitted.',
+        'add-comment': 'Comment added.',
+        'decide-request': 'Review decision saved.',
+        'save-branding': 'Workspace branding saved.',
+      }
+      setNotice(messages[action] ?? 'Workspace updated.')
+      if (data?.workspace.id) await loadWorkspace(data.workspace.id)
+      return true
+    } catch (requestError) {
+      setError(requestError instanceof Error ? requestError.message : 'Workspace update failed.')
+      return false
     } finally {
       setPending(false)
     }
@@ -104,6 +148,7 @@ export function WorkspaceSettings({ inviteToken }: Props) {
     <section className="workspace-section team-settings" id="team" aria-labelledby="team-settings-title">
       <div className="workspace-section-heading"><div><span className="panel-kicker">TEAM ACCESS</span><h2 id="team-settings-title">Workspace members</h2></div><span className="workspace-count"><Users size={14} /> {data?.members.length ?? '—'} members</span></div>
       <p className="team-settings-intro">Manage roles, invitations, and an append-only activity trail. SEO scans and reports remain private to their creator until shared through a report link.</p>
+      <nav className="workspace-settings-nav" aria-label="Workspace settings sections"><a href="#team-reviews">Client reviews</a><a href="#agency-branding">Agency branding</a></nav>
 
       {inviteToken && <div className="team-invite-banner"><div><strong>You have a workspace invitation</strong><p>Accept it using the account email the invitation was sent to.</p></div><button className="button button-dark" type="button" disabled={pending} onClick={() => void submitAction('accept-invitation', { token: inviteToken })}>{pending ? <LoaderCircle className="spin" size={15} /> : <ShieldCheck size={15} />} Accept invitation</button></div>}
 
@@ -133,6 +178,8 @@ export function WorkspaceSettings({ inviteToken }: Props) {
         <div className="team-audit"><div className="team-audit-heading"><div><span className="panel-kicker">APPEND-ONLY</span><h3>Recent activity</h3></div><button type="button" className="team-refresh" disabled={loading} onClick={() => void loadWorkspace(data.workspace.id)}>{loading ? <LoaderCircle className="spin" size={14} /> : <ArrowDown size={14} />} Refresh</button></div>
           {data.auditLogs.length ? <ol>{data.auditLogs.map((entry) => <li key={entry.id}><span className="audit-mark" aria-hidden="true" /><div><strong>{describeAction(entry)}</strong><small>{entry.actorName ?? 'A former member'} · {new Intl.DateTimeFormat('en-US', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(entry.createdAt))}</small></div></li>)}</ol> : <p className="team-empty">Workspace changes will appear here.</p>}
         </div>
+
+        {engagement && <WorkspaceEngagement key={data.workspace.id} workspaceId={data.workspace.id} role={engagement.role} requests={engagement.requests} comments={engagement.comments} branding={engagement.branding} pending={pending} onAction={submitEngagementAction} />}
       </>}
     </section>
   )
