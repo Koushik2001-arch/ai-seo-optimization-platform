@@ -1,8 +1,9 @@
 'use client'
 
-import { type FormEvent, useState } from 'react'
-import { ArrowRight, Check, CircleAlert, CircleCheck, Copy, GitPullRequest, LoaderCircle, Save, Sparkles } from 'lucide-react'
+import { useState } from 'react'
+import { ArrowRight, Check, CircleAlert, CircleCheck, Copy, LoaderCircle, Save, Sparkles } from 'lucide-react'
 import type { SeoAiReview, SeoContentDraftView, SeoFinding } from '@/lib/db/schema'
+import { SeoDeploymentVerification } from '@/components/seo-deployment-verification'
 
 type Props = {
   scanId: string
@@ -18,15 +19,6 @@ export function SeoReviewPanel({ scanId, findings, initialReview, initialContent
   const [contentDrafts, setContentDrafts] = useState(initialContentDrafts)
   const [contentBusyId, setContentBusyId] = useState<string | null>(null)
   const [contentMessage, setContentMessage] = useState('')
-  const [pullRequestDraftId, setPullRequestDraftId] = useState<string | null>(null)
-  const [repositoryOwner, setRepositoryOwner] = useState('')
-  const [repositoryName, setRepositoryName] = useState('')
-  const [baseBranch, setBaseBranch] = useState('main')
-  const [pullRequestBusyId, setPullRequestBusyId] = useState<string | null>(null)
-  const [pullRequestUrl, setPullRequestUrl] = useState('')
-  const [pullRequestAuthorizationUrl, setPullRequestAuthorizationUrl] = useState('')
-  const [pullRequestError, setPullRequestError] = useState('')
-  const [pullRequestConfirmed, setPullRequestConfirmed] = useState(false)
   const [pending, setPending] = useState(false)
   const [savingAction, setSavingAction] = useState<string | null>(null)
   const [error, setError] = useState('')
@@ -121,35 +113,6 @@ export function SeoReviewPanel({ scanId, findings, initialReview, initialContent
       setContentMessage('Content copied.')
     } catch {
       setContentMessage('Clipboard access is unavailable in this browser.')
-    }
-  }
-
-  async function createPullRequest(event: FormEvent<HTMLFormElement>, draft: SeoContentDraftView) {
-    event.preventDefault()
-    setPullRequestBusyId(draft.id)
-    setPullRequestError('')
-    setPullRequestUrl('')
-    setPullRequestAuthorizationUrl('')
-    try {
-      const response = await fetch('/api/github/pull-requests', {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ draftId: draft.id, repositoryOwner, repositoryName, baseBranch, confirmed: pullRequestConfirmed }),
-      })
-      const result = await response.json()
-      if (typeof result.authorizationUrl === 'string') {
-        setPullRequestAuthorizationUrl(result.authorizationUrl)
-        setPullRequestError(typeof result.error === 'string' ? result.error : 'Authorize GitHub, then retry the pull request.')
-        return
-      }
-      if (!response.ok) throw new Error(typeof result.error === 'string' ? result.error : 'The pull request could not be created.')
-      setPullRequestUrl(result.pullRequest.url)
-      setPullRequestDraftId(null)
-      setPullRequestConfirmed(false)
-    } catch (requestError) {
-      setPullRequestError(requestError instanceof Error ? requestError.message : 'The pull request could not be created.')
-    } finally {
-      setPullRequestBusyId(null)
     }
   }
 
@@ -262,19 +225,7 @@ export function SeoReviewPanel({ scanId, findings, initialReview, initialContent
                   <button className="seo-content-secondary" type="button" disabled={contentBusyId !== null} onClick={() => saveContentDraft(draft)}><Save size={13} /> Save edits</button>
                   {draft.status !== 'approved' && <button className="seo-content-approve" type="button" disabled={contentBusyId !== null} onClick={() => saveContentDraft(draft, 'approved')}>{contentBusyId === draft.id ? <LoaderCircle size={13} className="spin" /> : <Check size={13} />} Approve</button>}
                 </div>
-                {draft.status === 'approved' && <div className="seo-content-pr">
-                  <p>Approved drafts can be packaged in a GitHub pull request for review. The PR adds a proposal JSON file only; it does not edit your site source or publish changes.</p>
-                  {pullRequestDraftId === draft.id ? <form className="seo-content-pr-form" onSubmit={(event) => createPullRequest(event, draft)}>
-                    <label>Repository owner<input value={repositoryOwner} onChange={(event) => setRepositoryOwner(event.target.value)} maxLength={100} pattern="[A-Za-z0-9_.-]+" autoComplete="off" required /></label>
-                    <label>Repository name<input value={repositoryName} onChange={(event) => setRepositoryName(event.target.value)} maxLength={100} pattern="[A-Za-z0-9_.-]+" autoComplete="off" required /></label>
-                    <label>Base branch<input value={baseBranch} onChange={(event) => setBaseBranch(event.target.value)} maxLength={200} required /></label>
-                    <label className="seo-content-pr-confirm"><input type="checkbox" checked={pullRequestConfirmed} onChange={(event) => setPullRequestConfirmed(event.target.checked)} required /> I reviewed this proposal and understand it creates a branch and opens a pull request.</label>
-                    <div className="seo-content-actions"><button className="seo-content-secondary" type="button" onClick={() => setPullRequestDraftId(null)}>Cancel</button><button className="seo-content-approve" type="submit" disabled={pullRequestBusyId !== null || !pullRequestConfirmed}>{pullRequestBusyId === draft.id ? <LoaderCircle size={13} className="spin" /> : <GitPullRequest size={13} />} Create pull request</button></div>
-                  </form> : <button className="seo-content-secondary" type="button" onClick={() => { setPullRequestDraftId(draft.id); setPullRequestError(''); setPullRequestUrl(''); setPullRequestAuthorizationUrl('') }}><GitPullRequest size={13} /> Create reviewed PR</button>}
-                  {pullRequestError && pullRequestDraftId === draft.id && <p className="seo-content-message" role="alert">{pullRequestError}</p>}
-                  {pullRequestAuthorizationUrl && pullRequestDraftId === draft.id && <p className="seo-content-message" role="status"><a href={pullRequestAuthorizationUrl} target="_blank" rel="noreferrer">Authorize GitHub in a new tab</a>, then return here and submit again.</p>}
-                  {pullRequestUrl && <p className="seo-content-message" role="status"><a href={pullRequestUrl} target="_blank" rel="noreferrer">Open created pull request</a></p>}
-                </div>}
+                {draft.status === 'approved' && <SeoDeploymentVerification draft={draft} />}
               </div> : <button className="seo-content-generate" type="button" disabled={contentBusyId !== null} onClick={() => generatePageCopy(finding)}>{contentBusyId === finding.id ? <LoaderCircle size={14} className="spin" /> : <Sparkles size={14} />} Generate copy</button>}
             </article>
           })}
