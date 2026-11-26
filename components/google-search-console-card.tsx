@@ -108,9 +108,9 @@ export function GoogleSearchConsoleCard({ authorizationReturned = false }: Props
     <section className="gsc-card" id="search-console" aria-labelledby="gsc-heading">
       <div className="gsc-header">
         <div className="gsc-heading-copy">
-          <span className="panel-kicker">GOOGLE SEARCH PERFORMANCE</span>
-          <h2 id="gsc-heading">Search Console</h2>
-          <p>Explore clicks, impressions, click-through rate, and average position for properties you can access.</p>
+          <span className="panel-kicker">FREE GOOGLE SEARCH DATA</span>
+          <h2 id="gsc-heading">Keyword rankings</h2>
+          <p>Track real Google queries for your verified sites, including clicks, impressions, and average position. Search Console does not provide competitor rankings.</p>
         </div>
         <span className="gsc-readonly"><ShieldCheck size={14} /> READ ONLY</span>
       </div>
@@ -149,7 +149,7 @@ export function GoogleSearchConsoleCard({ authorizationReturned = false }: Props
         </div>
         <div className="gsc-dimension-controls" role="group" aria-label="Search Console report view">
           {(['query', 'page', 'date'] as const).map((view) => <button key={view} type="button" aria-pressed={dimension === view} onClick={() => { setDimension(view); setRows([]); setLoadedDimension(null) }} disabled={pending !== null}>
-            {view === 'query' ? 'Search queries' : view === 'page' ? 'Pages' : 'Daily trend'}
+            {view === 'query' ? 'Keyword rankings' : view === 'page' ? 'Pages' : 'Daily trend'}
           </button>)}
         </div>
       </form>}

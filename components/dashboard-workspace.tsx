@@ -117,7 +117,7 @@ export function DashboardWorkspace({ name, userId, initialProjects, initialScans
           <a className="workspace-nav-active" href="#overview"><Activity size={17} /> Overview</a>
           <a href="#websites"><Globe2 size={17} /> Websites <span>{projects.length}</span></a>
           <a href="#reports"><Search size={17} /> Scan reports <span>{scans.length}</span></a>
-          <a href="#search-console"><BarChart3 size={17} /> Search Console</a>
+          <a href="#search-console"><BarChart3 size={17} /> Keyword rankings</a>
           <a href="#google-analytics"><BarChart3 size={17} /> Analytics</a>
           <a href="#ads"><Megaphone size={17} /> Ads planner <span>{initialDrafts.length}</span></a>
           <a href="#ads-creatives"><ImagePlus size={17} /> Creative studio <span>{initialCreatives.length}</span></a>
