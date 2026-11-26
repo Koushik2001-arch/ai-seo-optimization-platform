@@ -6,6 +6,7 @@ import { auth } from '@/lib/auth'
 import { db } from '@/lib/db'
 import { seoContentDrafts, seoDeploymentVerifications, seoGithubPullRequests, seoScans, type SeoFinding } from '@/lib/db/schema'
 import { scanWebsite } from '@/lib/seo/scan'
+import { isMatchingProposalContent, isMatchingProposalPullRequest } from '@/lib/seo/github-proposal'
 
 export const maxDuration = 60
 
@@ -347,8 +348,69 @@ export async function POST(request: Request) {
   const repository = body.repositoryName
   const baseBranch = body.baseBranch
   const repositoryPath = `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repository)}`
+  const headBranch = `rank-riot/seo-${draft.id}`
+  const filePath = `.rank-riot/proposals/${draft.id}.json`
+  const proposal = buildProposal(draft, scan.findings as SeoFinding[])
+  const proposalContent = `${JSON.stringify(proposal, null, 2)}\n`
+  const proposalPath = filePath.split('/').map(encodeURIComponent).join('/')
+  const expectedPullRequest = {
+    repositoryOwner: owner,
+    repositoryName: repository,
+    baseBranch,
+    headBranch,
+    filePath,
+    scanId: draft.scanId,
+    findingId: draft.findingId,
+    title: `Review SEO content proposal for ${new URL(draft.url).hostname}`,
+  }
 
   try {
+    const existingPullRequestsResponse = await githubRequest(token, `${repositoryPath}/pulls?${new URLSearchParams({
+      head: `${owner}:${headBranch}`,
+      base: baseBranch,
+      state: 'all',
+      per_page: '100',
+    })}`)
+    if (!existingPullRequestsResponse.ok) {
+      const reason = await githubError(existingPullRequestsResponse, 'Existing review pull requests could not be checked.')
+      return NextResponse.json({ error: `GitHub could not check for a previous proposal pull request: ${reason}` }, { status: 502 })
+    }
+    const existingPullRequests: unknown = await existingPullRequestsResponse.json()
+    if (!Array.isArray(existingPullRequests)) return NextResponse.json({ error: 'GitHub returned an invalid pull request list.' }, { status: 502 })
+
+    const matchingPullRequest = existingPullRequests.find((candidate) => isMatchingProposalPullRequest(candidate, expectedPullRequest))
+    if (matchingPullRequest && isRecord(matchingPullRequest)) {
+      const contentResponse = await githubRequest(token, `${repositoryPath}/contents/${proposalPath}?ref=${encodeURIComponent(headBranch)}`)
+      if (!contentResponse.ok) return NextResponse.json({ error: 'An earlier proposal pull request was found, but its proposal file could not be verified.' }, { status: 409 })
+      const contentPayload: unknown = await contentResponse.json()
+      if (!isRecord(contentPayload) || typeof contentPayload.content !== 'string' || typeof contentPayload.sha !== 'string' || !isMatchingProposalContent(contentPayload.content, proposalContent)) {
+        return NextResponse.json({ error: 'An earlier proposal pull request was found, but its file no longer matches the approved content. Review it on GitHub before continuing.' }, { status: 409 })
+      }
+
+      const [saved] = await db.insert(seoGithubPullRequests).values({
+        id: crypto.randomUUID(),
+        proposalId: draft.id,
+        userId: session.user.id,
+        scanId: draft.scanId,
+        draftId: draft.id,
+        repositoryOwner: owner,
+        repositoryName: repository,
+        baseBranch,
+        headBranch,
+        filePath,
+        fileSha: contentPayload.sha,
+        pullRequestUrl: matchingPullRequest.html_url as string,
+        pullRequestNumber: matchingPullRequest.number as number,
+      }).returning()
+      return NextResponse.json({ pullRequest: pullRequestView(saved) }, { status: 200 })
+    }
+
+    const conflictingPullRequest = existingPullRequests.some((candidate) => {
+      if (!isRecord(candidate) || !isRecord(candidate.head) || !isRecord(candidate.base)) return false
+      return candidate.head.ref === headBranch && candidate.base.ref === baseBranch
+    })
+    if (conflictingPullRequest) return NextResponse.json({ error: 'A pull request already uses this proposal branch but does not match the approved proposal. Review it on GitHub; no new pull request was created.' }, { status: 409 })
+
     const headResponse = await githubRequest(token, `${repositoryPath}/git/ref/heads/${encodeURIComponent(baseBranch)}`)
     if (!headResponse.ok) {
       const reason = await githubError(headResponse, 'The repository or base branch could not be read.')
@@ -359,8 +421,6 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'GitHub returned an invalid base-branch reference.' }, { status: 502 })
     }
 
-    const headBranch = `rank-riot/seo-${draft.id}`
-    const filePath = `.rank-riot/proposals/${draft.id}.json`
     const branchRef = `refs/heads/${headBranch}`
     const branchResponse = await githubRequest(token, `${repositoryPath}/git/refs`, {
       method: 'POST',
@@ -371,9 +431,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: `GitHub could not create the review branch: ${reason}` }, { status: branchResponse.status === 422 ? 409 : 502 })
     }
 
-    const proposal = buildProposal(draft, scan.findings as SeoFinding[])
-    const proposalContent = `${JSON.stringify(proposal, null, 2)}\n`
-    const fileResponse = await githubRequest(token, `${repositoryPath}/contents/${filePath.split('/').map(encodeURIComponent).join('/')}`, {
+    const fileResponse = await githubRequest(token, `${repositoryPath}/contents/${proposalPath}`, {
       method: 'PUT',
       body: JSON.stringify({
         message: `Add reviewed SEO proposal for ${new URL(draft.url).hostname}`,
