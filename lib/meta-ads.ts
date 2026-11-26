@@ -11,12 +11,12 @@ import {
 } from '@vercel/connect'
 
 export const META_ADS_CONNECTOR_UID = 'developers.facebook.com/rank-riot-meta-ads'
-export const META_ADS_SCOPE = 'ads_read'
+export const META_ADS_SCOPES = ['ads_read', 'ads_management'] as const
 
 function metaAdsTokenParams(userId: string): ConnectTokenParams {
   return {
     subject: { type: 'user', id: userId },
-    scopes: [META_ADS_SCOPE],
+    scopes: [...META_ADS_SCOPES],
   }
 }
 

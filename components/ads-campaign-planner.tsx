@@ -144,16 +144,16 @@ export function AdsCampaignPlanner({ initialDrafts, onDestinationChecked }: { in
         <div className="ads-planner-title-wrap">
           <span className="panel-kicker">CAMPAIGN WORKSPACE</span>
           <h2 id="ads-planner-title">Ads planner</h2>
-          <p>Plan campaigns and review read-only performance from your connected ad accounts.</p>
+          <p>Plan campaigns, review live performance, and manage selected Meta campaigns with confirmation.</p>
         </div>
         <span className="ads-connection-status"><i aria-hidden="true" /> GOOGLE + META ADS SUPPORTED</span>
       </header>
 
-      {platform === 'meta' ? <MetaAdsReporting /> : <GoogleAdsReporting />}
+      {platform === 'meta' ? <MetaAdsReporting drafts={drafts.filter((draft) => draft.platform === 'meta')} /> : <GoogleAdsReporting />}
 
       <div className="ads-draft-notice" role="note">
         <CircleAlert size={16} aria-hidden="true" />
-        <p><strong>Campaign drafts are not published.</strong> Budgets are estimates; this planner does not send campaigns or change account settings.</p>
+        <p><strong>Campaign drafts are not published.</strong> Meta can create a paused campaign shell or pause a reported campaign after confirmation; no ad set, budget, creative, or activation is sent, so creation cannot spend.</p>
       </div>
 
       <form className="ads-draft-form" onSubmit={saveDraft}>

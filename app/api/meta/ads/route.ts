@@ -1,7 +1,11 @@
 import { createRequire } from 'node:module'
+import { and, eq } from 'drizzle-orm'
 import { NextResponse } from 'next/server'
 import { headers } from 'next/headers'
 import { auth } from '@/lib/auth'
+import { db } from '@/lib/db'
+import { adsCampaignDrafts } from '@/lib/db/schema'
+import { recordWorkspaceAudit } from '@/lib/workspaces'
 import {
   clearMetaAdsToken,
   getMetaAdsToken,
@@ -9,7 +13,7 @@ import {
 } from '@/lib/meta-ads'
 
 const require = createRequire(`${process.cwd()}/package.json`)
-const { FacebookAdsApi, User, AdAccount } = require('facebook-nodejs-business-sdk') as MetaAdsSdk
+const { FacebookAdsApi, User, AdAccount, Campaign } = require('facebook-nodejs-business-sdk') as MetaAdsSdk
 const PRIVATE_HEADERS = { 'Cache-Control': 'private, no-store' }
 const ACCOUNT_FIELDS = ['id', 'name', 'currency', 'timezone_name', 'account_status']
 const INSIGHT_FIELDS = [
@@ -33,11 +37,16 @@ type MetaUser = {
 }
 type MetaAdAccount = {
   getInsights(fields: string[], params: Record<string, unknown>): Promise<MetaCursor>
+  createCampaign(fields: string[], params: Record<string, unknown>): Promise<MetaRecord>
+}
+type MetaCampaign = {
+  update(fields: string[], params: Record<string, unknown>): Promise<MetaRecord>
 }
 type MetaAdsSdk = {
   FacebookAdsApi: new (token: string) => object
   User: new (id: string, data: Record<string, unknown>, parentId: string | null, api: object) => MetaUser
   AdAccount: new (id: string, data: Record<string, unknown>, parentId: string | null, api: object) => MetaAdAccount
+  Campaign: new (id: string, data: Record<string, unknown>, parentId: string | null, api: object) => MetaCampaign
 }
 
 type MetaAccount = {
@@ -186,7 +195,7 @@ function handleError(error: unknown, userId: string) {
     return jsonError('Meta authorization expired or was revoked. Connect Meta Ads again.', 409)
   }
   if (error instanceof MetaAdsApiError && error.status === 403 || metaError?.status === 403) {
-    return jsonError('Meta Ads access was denied. Confirm this user has ads_read permission and can access the account.', 403)
+    return jsonError('Meta Ads access was denied. Confirm this user granted the requested reporting and campaign-management permissions and can access the account.', 403)
   }
   return jsonError('Meta Ads data could not be loaded. Please try again.', 502)
 }
@@ -220,6 +229,84 @@ export async function POST(request: Request) {
     const report = await getAccountReport(user.id, accountId)
     if (!report) return jsonError('That Meta ad account is not available to your Meta user.', 403)
     return NextResponse.json(report, { headers: PRIVATE_HEADERS })
+  } catch (error) {
+    return handleError(error, user.id)
+  }
+}
+
+function isSameOriginRequest(request: Request) {
+  const origin = request.headers.get('origin')
+  return Boolean(origin && origin === new URL(request.url).origin)
+}
+
+const META_OBJECTIVES = {
+  awareness: 'OUTCOME_AWARENESS',
+  traffic: 'OUTCOME_TRAFFIC',
+  leads: 'OUTCOME_LEADS',
+  sales: 'OUTCOME_SALES',
+} as const
+
+export async function PUT(request: Request) {
+  const user = await getSignedInUser()
+  if (!user) return jsonError('Sign in to manage Meta campaigns.', 401)
+  if (!isSameOriginRequest(request)) return jsonError('Campaign changes must come from this signed-in app.', 403)
+
+  let body: unknown
+  try { body = await request.json() } catch { return jsonError('Review the campaign details and try again.', 400) }
+  if (!isRecord(body) || body.confirmed !== true) return jsonError('Confirm the paused campaign creation before continuing.', 400)
+  const accountId = typeof body.accountId === 'string' ? body.accountId.trim() : ''
+  const draftId = typeof body.draftId === 'string' ? body.draftId.trim() : ''
+  if (!/^act_\d{1,20}$/.test(accountId) || !/^[\w-]{1,100}$/.test(draftId)) return jsonError('Choose a valid Meta account and saved campaign draft.', 400)
+
+  try {
+    const [draft] = await db.select().from(adsCampaignDrafts)
+      .where(and(eq(adsCampaignDrafts.id, draftId), eq(adsCampaignDrafts.userId, user.id), eq(adsCampaignDrafts.platform, 'meta')))
+      .limit(1)
+    if (!draft) return jsonError('That Meta campaign draft is unavailable to this account.', 404)
+    if (draft.dailyBudgetCents < 1 || draft.dailyBudgetCents > 10_000_000 || !draft.campaignName.trim()) return jsonError('The saved campaign draft needs valid details before it can be sent.', 400)
+
+    const accounts = await listAccounts(user.id)
+    if (!accounts.some((account) => account.id === accountId)) return jsonError('That Meta ad account is not available to your Meta user.', 403)
+
+    const token = await getMetaAdsToken(user.id)
+    const api = createApi(token)
+    const result = recordData(await new AdAccount(accountId, {}, null, api).createCampaign(['id', 'name', 'status'], {
+      name: draft.campaignName,
+      objective: META_OBJECTIVES[draft.objective],
+      status: 'PAUSED',
+      special_ad_categories: [],
+    }))
+    const campaignId = text(result.id)
+    if (!/^\d{1,30}$/.test(campaignId)) throw new Error('Meta did not return a campaign identifier.')
+
+    await recordWorkspaceAudit({ actorUserId: user.id, action: 'meta.campaign.created_paused', targetType: 'meta_campaign', targetId: campaignId, metadata: { accountId, draftId, objective: draft.objective, initialStatus: 'PAUSED' } })
+    return NextResponse.json({ campaign: { id: campaignId, name: draft.campaignName, status: 'PAUSED' }, note: 'Campaign shell created paused. No ad set, budget, or creative was sent, so it cannot deliver or spend.' }, { status: 201, headers: PRIVATE_HEADERS })
+  } catch (error) {
+    return handleError(error, user.id)
+  }
+}
+
+export async function PATCH(request: Request) {
+  const user = await getSignedInUser()
+  if (!user) return jsonError('Sign in to manage Meta campaigns.', 401)
+  if (!isSameOriginRequest(request)) return jsonError('Campaign changes must come from this signed-in app.', 403)
+
+  let body: unknown
+  try { body = await request.json() } catch { return jsonError('Review the campaign action and try again.', 400) }
+  if (!isRecord(body) || body.action !== 'pause' || body.confirmed !== true) return jsonError('Confirm the pause action before continuing.', 400)
+  const accountId = typeof body.accountId === 'string' ? body.accountId.trim() : ''
+  const campaignId = typeof body.campaignId === 'string' ? body.campaignId.trim() : ''
+  if (!/^act_\d{1,20}$/.test(accountId) || !/^\d{1,30}$/.test(campaignId)) return jsonError('Choose a valid Meta account and campaign.', 400)
+
+  try {
+    const report = await getAccountReport(user.id, accountId)
+    if (!report) return jsonError('That Meta ad account is not available to your Meta user.', 403)
+    if (!report.campaigns.some((campaign) => campaign.id === campaignId)) return jsonError('That campaign is not in the selected account’s recent report.', 404)
+    const token = await getMetaAdsToken(user.id)
+    const campaign = new Campaign(campaignId, {}, null, createApi(token))
+    await campaign.update(['status'], { status: 'PAUSED' })
+    await recordWorkspaceAudit({ actorUserId: user.id, action: 'meta.campaign.paused', targetType: 'meta_campaign', targetId: campaignId, metadata: { accountId, status: 'PAUSED' } })
+    return NextResponse.json({ paused: true, campaignId }, { headers: PRIVATE_HEADERS })
   } catch (error) {
     return handleError(error, user.id)
   }
