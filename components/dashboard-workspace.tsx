@@ -2,7 +2,7 @@
 
 import { FormEvent, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { Activity, ArrowDownToLine, ArrowRight, ArrowUpRight, BarChart3, Clock3, CircleAlert, CircleCheck, Globe2, ImagePlus, LoaderCircle, LogOut, Megaphone, Search, ShieldCheck, Sparkles } from 'lucide-react'
+import { Activity, ArrowDownToLine, ArrowRight, ArrowUpRight, BarChart3, Clock3, CircleAlert, CircleCheck, Globe2, ImagePlus, LoaderCircle, LogOut, Megaphone, Search, ShieldCheck, Sparkles, Users } from 'lucide-react'
 import { authClient } from '@/lib/auth-client'
 import { AccountDeletionPanel } from '@/components/account-deletion-panel'
 import { consumeScanResponse } from '@/lib/seo/consume-scan-stream'
@@ -18,13 +18,14 @@ import { AdsCreativeStudio } from '@/components/ads-creative-studio'
 import { CompetitorInsights } from '@/components/competitor-insights'
 import { ShareReportControl } from '@/components/share-report-control'
 import { ScanSchedulePanel } from '@/components/scan-schedule-panel'
+import { WorkspaceSettings } from '@/components/workspace-settings'
 import type { AdsCampaignDraftView, AdsCreativeView, SeoAiReview, SeoContentDraftView, SeoFinding, SeoScanAlertType, SeoScanFrequency, SeoScanScheduleStatus } from '@/lib/db/schema'
 
 type Project = { id: string; websiteUrl: string; lastScannedAt: string | null; latestScore: number | null }
 type Scan = { id: string; projectId: string; websiteUrl: string; score: number; pagesScanned: number; findings: SeoFinding[]; createdAt: string; review: SeoAiReview | null; contentDrafts: SeoContentDraftView[]; shareExpiresAt?: string | null; partial?: boolean; maxPages?: number }
 type Schedule = { id: string; projectId: string; frequency: SeoScanFrequency; nextRunAt: string; lastRunAt: string | null; lastStatus: SeoScanScheduleStatus; consecutiveFailures: number; lastError: string | null }
 type Alert = { id: string; projectId: string; alertType: SeoScanAlertType; message: string; isRead: boolean; createdAt: string }
-type Props = { name: string; email: string; userId: string; initialProjects: Project[]; initialScans: Scan[]; initialDrafts: AdsCampaignDraftView[]; initialCreatives: AdsCreativeView[]; initialSchedules: Schedule[]; initialAlerts: Alert[]; initialNow: string; initialUrl?: string; authorizationReturned?: boolean; analyticsAuthorizationReturned?: boolean }
+type Props = { name: string; email: string; userId: string; initialProjects: Project[]; initialScans: Scan[]; initialDrafts: AdsCampaignDraftView[]; initialCreatives: AdsCreativeView[]; initialSchedules: Schedule[]; initialAlerts: Alert[]; initialNow: string; initialUrl?: string; invitationToken?: string; authorizationReturned?: boolean; analyticsAuthorizationReturned?: boolean }
 type DestinationScanResult = { id: string; projectId: string; scannedUrl: string; score: number; pagesScanned: number; findings: SeoFinding[]; createdAt: string }
 
 function prettyDate(value: string) {
@@ -35,7 +36,7 @@ function hostLabel(value: string) {
   try { return new URL(value).hostname.replace(/^www\./, '') } catch { return value }
 }
 
-export function DashboardWorkspace({ name, email, userId, initialProjects, initialScans, initialDrafts, initialCreatives, initialSchedules, initialAlerts, initialNow, initialUrl = '', authorizationReturned = false, analyticsAuthorizationReturned = false }: Props) {
+export function DashboardWorkspace({ name, email, userId, initialProjects, initialScans, initialDrafts, initialCreatives, initialSchedules, initialAlerts, initialNow, initialUrl = '', invitationToken, authorizationReturned = false, analyticsAuthorizationReturned = false }: Props) {
   const router = useRouter()
   const [url, setUrl] = useState(initialUrl)
   const [projects, setProjects] = useState(initialProjects)
@@ -147,6 +148,7 @@ export function DashboardWorkspace({ name, email, userId, initialProjects, initi
           <a href="#google-analytics"><BarChart3 size={17} /> Analytics</a>
           <a href="#ads"><Megaphone size={17} /> Ads planner <span>{initialDrafts.length}</span></a>
           <a href="#ads-creatives"><ImagePlus size={17} /> Creative studio <span>{initialCreatives.length}</span></a>
+          <a href="#team"><Users size={17} /> Workspace members</a>
           <a href="/admin"><Sparkles size={17} /> Agency view <ArrowUpRight size={13} /></a>
           <a href="#profile"><ShieldCheck size={17} /> Account &amp; privacy</a>
         </nav>
@@ -196,6 +198,7 @@ export function DashboardWorkspace({ name, email, userId, initialProjects, initi
           </section>
 
           <ScanSchedulePanel projects={projects} schedules={initialSchedules} alerts={initialAlerts} />
+          <WorkspaceSettings inviteToken={invitationToken} />
 
           <section className="workspace-section" id="reports"><div className="workspace-section-heading"><div><span className="panel-kicker">REAL CRAWL HISTORY</span><h2>Recent reports</h2></div><span className="workspace-count">{scans.length} saved</span></div>
             <nav className="report-export-actions" aria-label="Download scan summaries"><a className="report-print-button" href="/api/seo-reports?period=weekly"><ArrowDownToLine size={14} /> Weekly · 7 days CSV</a><a className="report-print-button" href="/api/seo-reports?period=monthly"><ArrowDownToLine size={14} /> Monthly · 30 days CSV</a></nav>

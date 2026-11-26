@@ -21,7 +21,7 @@ const sections = [
     bullets: [
       'Account details, such as your name, email address, authentication records, and account preferences.',
       'Workspace content you submit or create, including website URLs, technical scan findings, campaign drafts, creative content, and support messages.',
-      'Information retrieved from an account you choose to connect. The current Meta Ads reporting feature requests read-only ads_read access and retrieves ad-account and campaign insight data for the signed-in user. Connected Google services may retrieve data under the permissions shown during their authorization flow.',
+      'Information retrieved from an account you choose to connect. Meta Ads connects per signed-in user. Reporting requests ads_read, and guarded campaign actions request ads_management. Campaign creation or pause actions require a separate confirmation in the app. Connected Google services may retrieve data under the permissions shown during their authorization flow.',
       'Basic device, diagnostic, and usage information needed to operate, protect, and troubleshoot the service. Confirm the exact analytics and logging configuration before launch.',
       'Billing and transaction information if paid features are enabled. Confirm the payment processor and the data it receives.',
     ],

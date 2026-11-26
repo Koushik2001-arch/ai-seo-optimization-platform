@@ -284,3 +284,49 @@ export const seoRankTrackers = pgTable('seo_rank_trackers', {
   createdAt: timestamp('createdAt').notNull().defaultNow(),
   updatedAt: timestamp('updatedAt').notNull().defaultNow(),
 })
+
+export type WorkspaceRole = 'owner' | 'admin' | 'editor' | 'viewer'
+
+export const workspaces = pgTable('workspaces', {
+  id: text('id').primaryKey(),
+  name: text('name').notNull(),
+  createdBy: text('createdby').notNull(),
+  createdAt: timestamp('createdat').notNull().defaultNow(),
+  updatedAt: timestamp('updatedat').notNull().defaultNow(),
+})
+
+export const workspaceMembers = pgTable('workspace_members', {
+  id: text('id').primaryKey(),
+  workspaceId: text('workspaceid').notNull(),
+  userId: text('userid').notNull(),
+  role: text('role').$type<WorkspaceRole>().notNull(),
+  createdAt: timestamp('createdat').notNull().defaultNow(),
+}, (table) => [unique('workspace_members_workspaceid_userid_unique').on(table.workspaceId, table.userId)])
+
+export const workspaceInvitations = pgTable('workspace_invitations', {
+  id: text('id').primaryKey(),
+  workspaceId: text('workspaceid').notNull(),
+  email: text('email').notNull(),
+  role: text('role').$type<Exclude<WorkspaceRole, 'owner'>>().notNull(),
+  tokenHash: text('tokenhash').notNull().unique(),
+  invitedBy: text('invitedby').notNull(),
+  expiresAt: timestamp('expiresat').notNull(),
+  acceptedAt: timestamp('acceptedat'),
+  createdAt: timestamp('createdat').notNull().defaultNow(),
+})
+
+export const auditLogs = pgTable('audit_logs', {
+  id: text('id').primaryKey(),
+  workspaceId: text('workspaceid').notNull(),
+  actorUserId: text('actoruserid').notNull(),
+  action: text('action').notNull(),
+  targetType: text('targettype').notNull(),
+  targetId: text('targetid'),
+  metadata: jsonb('metadata').notNull().default({}),
+  createdAt: timestamp('createdat').notNull().defaultNow(),
+})
+
+export type Workspace = typeof workspaces.$inferSelect
+export type WorkspaceMember = typeof workspaceMembers.$inferSelect
+export type WorkspaceInvitation = typeof workspaceInvitations.$inferSelect
+export type AuditLog = typeof auditLogs.$inferSelect

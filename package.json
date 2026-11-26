@@ -7,7 +7,7 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "test": "node --experimental-strip-types --test account-data-cleanup.test.ts admin-access-policy.test.ts seo-scoring.test.ts seo-schedule.test.ts seo-reports.test.ts github-proposal.test.ts"
+    "test": "node --experimental-strip-types --test account-data-cleanup.test.ts admin-access-policy.test.ts workspace-access.test.ts seo-scoring.test.ts seo-schedule.test.ts seo-reports.test.ts github-proposal.test.ts"
   },
   "dependencies": {
     "@base-ui/react": "^1.5.0",

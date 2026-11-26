@@ -83,8 +83,8 @@
     {
       "area": "Operations and growth",
       "requirement": "Google and Meta campaign lifecycle, creative preview, readiness checks, spend caps, pause controls, conversion reporting",
-      "status": "blocked by external access/approval",
-      "evidence": "Live read-only campaign reporting, creative storage/generation, destination SEO preflight, and saved campaign briefs exist. Meta Connect authorization requests ads_read only; campaign publishing, pause controls, and spend enforcement require expanded write permissions and explicit account authorization. No ad-policy approval flow exists, so no campaign mutations are exposed."
+      "status": "in progress",
+      "evidence": "Live reporting, creative storage/generation, destination SEO preflight, and saved briefs are present. Meta Connect requests ads_read plus ads_management for the signed-in user. Confirmed actions can create only a PAUSED campaign shell or pause a reported campaign; no ad set, budget, creative, activation, or spend is sent. The account owner must complete Meta authorization, and policy review, spend enforcement, conversion reporting, and live account verification remain incomplete."
     },
     {
       "area": "Teams, admin, and production hardening",
