@@ -78,7 +78,7 @@
       "area": "Operations and growth",
       "requirement": "Scheduled scans, retries, alerts, and weekly/monthly reports",
       "status": "in progress",
-      "evidence": "Weekly/monthly UTC schedules, pause/resume and alert endpoints, a CRON_SECRET-protected scan runner, bounded retries, and score-regression/recovery alerts are implemented. Schedule cadence tests, TypeScript checking, and the public preview render pass; a live authenticated cron run and weekly/monthly report delivery remain to be verified or completed."
+      "evidence": "Weekly/monthly UTC schedules, pause/resume and alert endpoints, a CRON_SECRET-protected scan runner, bounded retries, and score-regression/recovery alerts are implemented. Authenticated rolling 7-day and 30-day CSV summaries now aggregate real per-user scan data with score movement, page totals, and finding counts; exports are protected, no-store, and spreadsheet-formula-safe. Schedule and report aggregation tests plus TypeScript checking pass. A live authenticated cron run, signed-in export download, and automatic scheduled/email report delivery remain unverified or incomplete."
     },
     {
       "area": "Operations and growth",
