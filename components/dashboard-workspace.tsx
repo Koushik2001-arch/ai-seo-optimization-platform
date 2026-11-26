@@ -4,14 +4,18 @@ import { FormEvent, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { Activity, ArrowDownToLine, ArrowRight, ArrowUpRight, BarChart3, CircleAlert, CircleCheck, Globe2, ImagePlus, LoaderCircle, LogOut, Megaphone, Search, ShieldCheck, Sparkles } from 'lucide-react'
 import { authClient } from '@/lib/auth-client'
+import { consumeScanResponse } from '@/lib/seo/consume-scan-stream'
+import { MAX_SCAN_PAGES } from '@/lib/seo/constants'
+import type { ScanProgress } from '@/lib/seo/types'
 import { GoogleSearchConsoleCard } from '@/components/google-search-console-card'
+import { ScanScoreBreakdown } from '@/components/scan-score-breakdown'
 import { SeoReviewPanel } from '@/components/seo-review-panel'
 import { AdsCampaignPlanner } from '@/components/ads-campaign-planner'
 import { AdsCreativeStudio } from '@/components/ads-creative-studio'
 import type { AdsCampaignDraftView, AdsCreativeView, SeoAiReview, SeoFinding } from '@/lib/db/schema'
 
 type Project = { id: string; websiteUrl: string; createdAt: string }
-type Scan = { id: string; projectId: string; websiteUrl: string; score: number; pagesScanned: number; findings: SeoFinding[]; createdAt: string; review: SeoAiReview | null }
+type Scan = { id: string; projectId: string; websiteUrl: string; score: number; pagesScanned: number; findings: SeoFinding[]; createdAt: string; review: SeoAiReview | null; partial?: boolean; maxPages?: number }
 type Props = { name: string; userId: string; initialProjects: Project[]; initialScans: Scan[]; initialDrafts: AdsCampaignDraftView[]; initialCreatives: AdsCreativeView[]; initialUrl?: string; authorizationReturned?: boolean }
 type DestinationScanResult = { id: string; projectId: string; scannedUrl: string; score: number; pagesScanned: number; findings: SeoFinding[]; createdAt: string }
 
@@ -30,12 +34,14 @@ export function DashboardWorkspace({ name, userId, initialProjects, initialScans
   const [scans, setScans] = useState(initialScans)
   const [activeScan, setActiveScan] = useState<Scan | null>(null)
   const [pending, setPending] = useState(false)
+  const [scanProgress, setScanProgress] = useState<ScanProgress | null>(null)
   const [error, setError] = useState('')
 
   async function runScan(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     setError('')
     setActiveScan(null)
+    setScanProgress({ phase: 'robots', pagesScanned: 0, maxPages: MAX_SCAN_PAGES, findingsCount: 0 })
     setPending(true)
     try {
       const response = await fetch('/api/scans', {
@@ -43,8 +49,7 @@ export function DashboardWorkspace({ name, userId, initialProjects, initialScans
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ url: url.trim() }),
       })
-      const result = await response.json()
-      if (!response.ok) throw new Error(typeof result.error === 'string' ? result.error : 'The live scan could not be completed.')
+      const result = await consumeScanResponse(response, setScanProgress)
       const scan: Scan = {
         id: result.id,
         projectId: result.projectId,
@@ -54,6 +59,8 @@ export function DashboardWorkspace({ name, userId, initialProjects, initialScans
         findings: result.findings,
         createdAt: result.createdAt,
         review: null,
+        partial: result.partial,
+        maxPages: result.maxPages,
       }
       setActiveScan(scan)
       setScans((current) => [scan, ...current].slice(0, 20))
@@ -67,6 +74,7 @@ export function DashboardWorkspace({ name, userId, initialProjects, initialScans
       setError(scanError instanceof Error ? scanError.message : 'The live scan could not be completed.')
     } finally {
       setPending(false)
+      setScanProgress(null)
     }
   }
 
@@ -91,6 +99,12 @@ export function DashboardWorkspace({ name, userId, initialProjects, initialScans
   }
 
   const criticalCount = activeScan?.findings.filter((finding) => finding.severity === 'critical' || finding.severity === 'high').length ?? 0
+  const findingGroups = activeScan ? [
+    { title: 'Fix first', detail: 'Critical and high-impact issues that can block visibility.', findings: activeScan.findings.filter((finding) => finding.severity === 'critical' || finding.severity === 'high') },
+    { title: 'Fix next', detail: 'Improvements with a meaningful but less urgent impact.', findings: activeScan.findings.filter((finding) => finding.severity === 'medium') },
+    { title: 'Nice to have', detail: 'Lower-priority opportunities and cleanup.', findings: activeScan.findings.filter((finding) => finding.severity === 'low') },
+    { title: 'Already passing', detail: 'Positive checks observed in the fetched HTML.', findings: activeScan.findings.filter((finding) => finding.severity === 'good') },
+  ].filter((group) => group.findings.length > 0) : []
 
   return (
     <main className="workspace-shell">
@@ -116,17 +130,17 @@ export function DashboardWorkspace({ name, userId, initialProjects, initialScans
       <section className="workspace-main" id="overview">
         <header className="workspace-topbar"><div><span className="workspace-breadcrumb">Your workspace</span><span className="workspace-separator">/</span> Overview</div><a className="workspace-profile" href="#profile">{name.slice(0, 1).toUpperCase()}</a></header>
         <div className="workspace-content">
-          <div className="workspace-welcome"><div><span className="panel-kicker">LIVE WEBSITE INTELLIGENCE</span><h1>Let&apos;s make your site easier to find.</h1><p>Run a real crawl, keep every report, and work through the fixes one by one.</p></div><span className="workspace-live"><i /> PRIVATE WORKSPACE</span></div>
+          <div className="workspace-welcome"><div><span className="panel-kicker">LIVE WEBSITE INTELLIGENCE</span><h1>Let&apos;s make your site easier to find.</h1><p>Run a robots-aware crawl of up to 50 public pages, keep every report, and work through evidence-backed fixes.</p></div><span className="workspace-live"><i /> PRIVATE WORKSPACE</span></div>
 
           <section className="workspace-scan-card" aria-labelledby="scan-heading">
-            <div className="workspace-scan-copy"><span className="workspace-step">START WITH A LIVE CRAWL</span><h2 id="scan-heading">What should we scan?</h2><p>Rank Riot fetches the public pages on this site and checks technical SEO signals. Your latest report is saved to this account.</p></div>
+            <div className="workspace-scan-copy"><span className="workspace-step">START WITH A LIVE CRAWL</span><h2 id="scan-heading">What should we scan?</h2><p>Rank Riot respects robots.txt, follows same-site links and sitemaps, and checks up to 50 public HTML pages. Your report is saved to this account.</p></div>
             <form className="workspace-scan-form" onSubmit={runScan}>
               <label className="sr-only" htmlFor="workspace-url">Website address</label>
               <Globe2 size={18} aria-hidden="true" />
               <input id="workspace-url" type="url" inputMode="url" autoComplete="url" placeholder="https://yourwebsite.com" value={url} onChange={(event) => setUrl(event.target.value)} required maxLength={2048} disabled={pending} />
               <button className="button button-lime" disabled={pending}>{pending ? <><LoaderCircle className="spin" size={16} /> Scanning</> : <>Run live scan <ArrowRight size={16} /></>}</button>
             </form>
-            {pending && <div className="scan-progress" role="status"><span className="scan-progress-bar" /><span>Fetching live pages and checking title, headings, metadata, links, and indexability…</span></div>}
+            {pending && <div className="scan-progress" role="status"><span className="scan-progress-bar" /><span>{scanProgress?.phase === 'crawl' ? `Checking page ${scanProgress.pagesScanned} of ${scanProgress.maxPages} · ${scanProgress.findingsCount} findings so far${scanProgress.currentUrl ? ` · ${hostLabel(scanProgress.currentUrl)}` : ''}…` : 'Checking robots.txt and sitemap before the crawl…'}</span></div>}
             {error && <p className="workspace-error" role="alert"><CircleAlert size={16} /> {error}</p>}
           </section>
 
@@ -135,9 +149,10 @@ export function DashboardWorkspace({ name, userId, initialProjects, initialScans
           <AdsCreativeStudio userId={userId} initialCreatives={initialCreatives} />
 
           {activeScan && <section className="live-report" aria-live="polite" aria-labelledby="live-report-title">
-            <div className="live-report-head"><div><span className="panel-kicker">COMPLETED {prettyDate(activeScan.createdAt).toUpperCase()}</span><h2 id="live-report-title">Live scan · {hostLabel(activeScan.websiteUrl)}</h2></div><div className="live-score"><strong>{activeScan.score}</strong><span>/100</span></div></div>
-            <div className="live-report-summary"><span><CircleCheck size={15} /> {activeScan.pagesScanned} {activeScan.pagesScanned === 1 ? 'page' : 'pages'} checked</span><span><CircleAlert size={15} /> {criticalCount} high-priority {criticalCount === 1 ? 'issue' : 'issues'}</span></div>
-            <div className="finding-list">{activeScan.findings.map((finding) => <article className={`finding-card finding-${finding.severity}`} key={finding.id}><div className="finding-title-row"><span className="finding-indicator" /><h3>{finding.title}</h3><span className="finding-severity">{finding.severity}</span></div><p>{finding.evidence}</p><div className="finding-recommendation"><b>Next step</b><span>{finding.recommendation}</span></div></article>)}</div>
+            <div className="live-report-head"><div><span className="panel-kicker">COMPLETED {prettyDate(activeScan.createdAt).toUpperCase()}</span><h2 id="live-report-title">Live scan · {hostLabel(activeScan.websiteUrl)}</h2></div><div className="report-header-actions"><button className="report-print-button" type="button" onClick={() => window.print()}><ArrowDownToLine size={15} /> Print / save PDF</button><div className="live-score"><span>SEO score</span><strong>{activeScan.score}</strong><span>/100</span></div></div></div>
+            <ScanScoreBreakdown findings={activeScan.findings} />
+            <div className="live-report-summary"><span><CircleCheck size={15} /> {activeScan.partial ? `Partial crawl · ${activeScan.pagesScanned} of ${activeScan.maxPages ?? MAX_SCAN_PAGES} pages checked` : `${activeScan.pagesScanned} ${activeScan.pagesScanned === 1 ? 'page' : 'pages'} checked`}</span><span><CircleAlert size={15} /> {criticalCount} high-priority {criticalCount === 1 ? 'issue' : 'issues'}</span></div>
+            <div className="finding-groups">{findingGroups.map((group) => <section className="finding-group" key={group.title} aria-label={group.title}><header><div><h3>{group.title}</h3><p>{group.detail}</p></div><span>{group.findings.length}</span></header><div className="finding-list">{group.findings.map((finding) => <article className={`finding-card finding-${finding.severity}`} key={finding.id}><div className="finding-title-row"><span className="finding-indicator" /><h4>{finding.title}</h4><span className="finding-severity">{finding.severity}</span></div><small className="finding-category">{finding.category ?? 'on-page'}{finding.element ? ` · ${finding.element}` : ''}</small><p>{finding.evidence}</p><div className="finding-recommendation"><b>Next step</b><span>{finding.recommendation}</span></div></article>)}</div></section>)}</div>
             <SeoReviewPanel key={activeScan.id} scanId={activeScan.id} findings={activeScan.findings} initialReview={activeScan.review} onReviewChange={(review) => syncReview(activeScan.id, review)} />
           </section>}
 

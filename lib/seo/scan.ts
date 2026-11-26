@@ -4,13 +4,24 @@ import type { IncomingMessage, RequestOptions } from 'node:http'
 import { request as httpsRequest } from 'node:https'
 import { isIP } from 'node:net'
 import type { LookupFunction } from 'node:net'
-import type { SeoFinding } from '@/lib/db/schema'
+import type { SeoFinding, SeoFindingCategory } from '@/lib/db/schema'
+import { MAX_SCAN_PAGES } from '@/lib/seo/constants'
+import { calculateSeoScoreBreakdown } from '@/lib/seo/scoring'
+import type { ScanProgress } from '@/lib/seo/types'
 
 type PageResponse = {
   url: string
   status: number
   durationMs: number
+  contentType: string
   html: string
+}
+
+type SiteSignals = {
+  robotsText: string
+  robotsStatus: number
+  sitemapStatus: number
+  llmsStatus: number
 }
 
 function isPublicAddress(address: string): boolean {
@@ -90,7 +101,7 @@ async function requestPublicPage(url: URL, pinnedAddress: { address: string; fam
       const status = response.statusCode ?? 0
       const contentType = response.headers['content-type']?.toLowerCase() ?? ''
       const location = typeof response.headers.location === 'string' ? response.headers.location : null
-      if ((status >= 300 && status < 400) || !contentType.includes('text/html')) {
+      if (status >= 300 && status < 400) {
         finish({ status, contentType, location, html: '' })
         response.destroy()
         return
@@ -147,7 +158,77 @@ async function fetchPage(input: URL, redirectCount = 0): Promise<PageResponse> {
     return fetchPage(destination, redirectCount + 1)
   }
   if (!response.contentType.includes('text/html')) throw new Error('The address did not return an HTML page that can be checked.')
-  return { url: url.toString(), status: response.status, durationMs: Date.now() - startedAt, html: response.html }
+  return { url: url.toString(), status: response.status, durationMs: Date.now() - startedAt, contentType: response.contentType, html: response.html }
+}
+
+async function fetchTextResource(input: URL, trustedHost: string, redirectCount = 0): Promise<{ status: number; text: string }> {
+  const url = new URL(input)
+  validateTarget(url)
+  const pinnedAddress = await assertPublicHost(url.hostname)
+  const response = await requestPublicPage(url, pinnedAddress)
+  if (response.status >= 300 && response.status < 400 && response.location) {
+    const destination = new URL(response.location, url)
+    validateTarget(destination)
+    if (destination.hostname !== trustedHost || redirectCount >= 5) return { status: response.status, text: '' }
+    return fetchTextResource(destination, trustedHost, redirectCount + 1)
+  }
+  return { status: response.status, text: response.html }
+}
+
+function parseRobotsGroups(robotsText: string) {
+  const groups: Array<{ agents: string[]; rules: Array<{ allow: boolean; path: string }> }> = []
+  let current: { agents: string[]; rules: Array<{ allow: boolean; path: string }> } | null = null
+  for (const line of robotsText.split(/\r?\n/)) {
+    const cleanLine = line.split('#', 1)[0]?.trim() ?? ''
+    const separator = cleanLine.indexOf(':')
+    if (separator < 0) continue
+    const directive = cleanLine.slice(0, separator).trim().toLowerCase()
+    const value = cleanLine.slice(separator + 1).trim()
+    if (directive === 'user-agent' && value) {
+      if (!current || current.rules.length) {
+        current = { agents: [], rules: [] }
+        groups.push(current)
+      }
+      current.agents.push(value.toLowerCase())
+    } else if ((directive === 'allow' || directive === 'disallow') && value && current) {
+      current.rules.push({ allow: directive === 'allow', path: value })
+    }
+  }
+  return groups
+}
+
+function isAllowedByRobots(robotsText: string, pathname: string, agent = 'rankriot-seo-audit') {
+  const groups = parseRobotsGroups(robotsText)
+  const matches = groups.flatMap((group) => {
+    const specificity = Math.max(0, ...group.agents.filter((name) => name === '*' || agent.includes(name)).map((name) => name === '*' ? 0 : name.length))
+    return specificity ? [{ group, specificity }] : group.agents.includes('*') ? [{ group, specificity: 0 }] : []
+  })
+  if (!matches.length) return true
+  const bestSpecificity = Math.max(...matches.map((match) => match.specificity))
+  const rules = matches.filter((match) => match.specificity === bestSpecificity).flatMap((match) => match.group.rules)
+  const matchingRules = rules.flatMap((rule) => {
+    const anchored = rule.path.endsWith('$')
+    const pattern = rule.path.replace(/\$$/, '').replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*')
+    return new RegExp(`^${pattern}${anchored ? '$' : ''}`).test(pathname) ? [rule] : []
+  }).sort((left, right) => right.path.length - left.path.length)
+  if (!matchingRules.length) return true
+  const longest = matchingRules[0].path.length
+  return matchingRules.filter((rule) => rule.path.length === longest).some((rule) => rule.allow)
+}
+
+function sitemapLocations(xml: string, baseUrl: URL, hostname: string) {
+  const locations = [...xml.matchAll(/<loc\b[^>]*>([\s\S]*?)<\/loc>/gi)].flatMap((match) => {
+    const raw = decodeText(match[1]).replace(/&amp;/g, '&')
+    try {
+      const url = new URL(raw, baseUrl)
+      if (url.hostname !== hostname || !['http:', 'https:'].includes(url.protocol)) return []
+      url.hash = ''
+      return [url.toString()]
+    } catch {
+      return []
+    }
+  })
+  return [...new Set(locations)]
 }
 
 function getAttribute(tag: string, attribute: string) {
@@ -171,7 +252,59 @@ function decodeText(value: string) {
     .trim()
 }
 
-function analyzePage(page: PageResponse, pageIndex: number): SeoFinding[] {
+function getJsonLdSignals(html: string) {
+  const scripts = [...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)]
+    .filter((match) => getAttribute(match[1], 'type').toLowerCase() === 'application/ld+json')
+  const types = new Set<string>()
+  let hasSameAs = false
+  let invalid = false
+
+  function visit(value: unknown) {
+    if (Array.isArray(value)) {
+      value.forEach(visit)
+      return
+    }
+    if (!value || typeof value !== 'object') return
+    const record = value as Record<string, unknown>
+    const typeValue = record['@type']
+    if (typeof typeValue === 'string') types.add(typeValue.toLowerCase())
+    if (Array.isArray(typeValue)) typeValue.forEach((type) => { if (typeof type === 'string') types.add(type.toLowerCase()) })
+    if (Array.isArray(record.sameAs) ? record.sameAs.length > 0 : typeof record.sameAs === 'string' && record.sameAs.length > 0) hasSameAs = true
+    Object.values(record).forEach(visit)
+  }
+
+  for (const script of scripts) {
+    try {
+      visit(JSON.parse(script[2]))
+    } catch {
+      invalid = true
+    }
+  }
+  return { found: scripts.length > 0, invalid, types, hasSameAs }
+}
+
+function categoryForFinding(id: string): SeoFindingCategory {
+  if (id.startsWith('geo-')) return 'geo'
+  if (id.startsWith('local-')) return 'local'
+  if (id.startsWith('schema-')) return 'structured-data'
+  if (id === 'viewport-missing' || id.startsWith('response-speed') || id === 'slow-response') return 'performance'
+  if (/^(http-status|https|canonical|noindex|robots|sitemap)/.test(id)) return 'technical'
+  return 'on-page'
+}
+
+function selectorForFinding(id: string) {
+  if (id.includes('title')) return 'head > title'
+  if (id.includes('description')) return 'meta[name="description"]'
+  if (id.includes('h1')) return 'h1'
+  if (id.includes('image-alt')) return 'img[alt]'
+  if (id.includes('canonical')) return 'link[rel="canonical"]'
+  if (id.includes('schema')) return 'script[type="application/ld+json"]'
+  if (id.includes('noindex')) return 'meta[name="robots"]'
+  if (id.startsWith('geo-')) return 'robots.txt, llms.txt, headings and structured data'
+  return 'document'
+}
+
+function analyzePage(page: PageResponse, pageIndex: number, siteSignals: SiteSignals): SeoFinding[] {
   const { html, url, status, durationMs } = page
   const head = html.match(/<head\b[^>]*>([\s\S]*?)<\/head>/i)?.[1] ?? html.slice(0, 40_000)
   const metas = [...head.matchAll(/<meta\b[^>]*>/gi)].map(([tag]) => tag)
@@ -186,15 +319,21 @@ function analyzePage(page: PageResponse, pageIndex: number): SeoFinding[] {
   const hasViewport = metas.some((tag) => getAttribute(tag, 'name').toLowerCase() === 'viewport')
   const hasCanonical = /<link\b[^>]*\brel\s*=\s*(["'])canonical\1/i.test(head)
   const hasOpenGraph = metas.some((tag) => getAttribute(tag, 'property').toLowerCase().startsWith('og:'))
-  const hasStructuredData = /<script\b[^>]*type\s*=\s*(["'])application\/ld\+json\1/i.test(html)
   const words = decodeText(html).split(/\s+/).filter(Boolean).length
+  const jsonLd = getJsonLdSignals(html)
+  const types = jsonLd.types
+  const hasOrganizationEntity = ['organization', 'person', 'localbusiness'].some((type) => types.has(type))
+  const hasQuestionHeading = [...html.matchAll(/<h[2-6]\b[^>]*>([\s\S]*?)<\/h[2-6]>/gi)].some((match) => decodeText(match[1]).includes('?'))
+  const hasAnswerStructure = hasQuestionHeading || /<(ul|ol)\b/i.test(html) || types.has('faqpage')
   const findings: SeoFinding[] = []
   const add = (id: string, title: string, severity: SeoFinding['severity'], evidence: string, recommendation: string) => {
-    findings.push({ id: `${pageIndex}-${id}`, url, title, severity, evidence, recommendation })
+    findings.push({ id: `${pageIndex}-${id}`, url, title, severity, evidence, recommendation, category: categoryForFinding(id), element: selectorForFinding(id) })
   }
 
   if (status < 200 || status >= 300) add('http-status', 'Page returned a non-success HTTP status', 'high', `HTTP ${status}`, 'Fix the server response so search crawlers receive a successful page.')
+  else add('http-status-ok', 'Page responds successfully', 'good', `HTTP ${status}`, 'Keep this page available to visitors and search crawlers.')
   if (!url.startsWith('https://')) add('https', 'Page is not using HTTPS', 'high', 'The scanned URL uses plain HTTP.', 'Serve this page over HTTPS and redirect HTTP traffic to the secure URL.')
+  else add('https-ok', 'Secure transport is enabled', 'good', 'The scanned page uses HTTPS.', 'Keep HTTPS enabled across the site.')
   if (!title) add('title-missing', 'Title tag is missing', 'high', 'No HTML title was found in the document head.', 'Add a unique, descriptive title that explains this page to searchers.')
   else if (title.length < 25 || title.length > 65) add('title-length', 'Title length could be improved', 'medium', `${title.length} characters detected.`, 'Aim for a concise title, typically around 25–65 characters, that clearly describes the page.')
   else add('title-ok', 'Title tag is present', 'good', `${title.length} characters: “${title.slice(0, 90)}”`, 'Keep the title specific to this page and aligned with its content.')
@@ -206,14 +345,43 @@ function analyzePage(page: PageResponse, pageIndex: number): SeoFinding[] {
   else add('h1-ok', 'One primary heading is present', 'good', 'Exactly one H1 was found.', 'Make sure the heading accurately reflects the page content.')
   if (!hasViewport) add('viewport-missing', 'Mobile viewport is not declared', 'medium', 'No viewport meta tag was found.', 'Add a responsive viewport meta tag so mobile browsers render the page at device width.')
   if (!hasCanonical) add('canonical-missing', 'Canonical URL is not declared', 'low', 'No canonical link was found in the document head.', 'Add a canonical URL when this page can be reached through multiple URLs.')
+  else add('canonical-ok', 'Canonical URL is declared', 'good', 'A canonical link was found in the document head.', 'Confirm it points to the preferred public URL for this page.')
   if (robots && /noindex/i.test(getAttribute(robots, 'content'))) add('noindex', 'Page asks search engines not to index it', 'critical', `Robots directive: ${getAttribute(robots, 'content')}`, 'Remove noindex if this page should appear in search results.')
   if (images.length && missingAlt) add('image-alt', 'Images are missing alternative text', 'medium', `${missingAlt} of ${images.length} images have no non-empty alt attribute.`, 'Add concise alt text to informative images and empty alt text to decorative images.')
   else if (images.length) add('image-alt-ok', 'Image alternatives are present', 'good', `${images.length} image tags were checked.`, 'Keep alternative text meaningful and avoid repeating nearby captions.')
-  if (!hasStructuredData) add('schema-missing', 'Structured data was not detected', 'low', 'No JSON-LD script was found in the scanned HTML.', 'Add only schema.org markup that accurately describes visible page content.')
+  if (!jsonLd.found) add('schema-missing', 'Structured data was not detected', 'low', 'No JSON-LD script was found in the scanned HTML.', 'Add only schema.org markup that accurately describes visible page content.')
+  else if (jsonLd.invalid) add('schema-invalid', 'Structured data contains invalid JSON', 'high', 'At least one JSON-LD block could not be parsed.', 'Validate JSON-LD syntax and confirm the markup describes visible page content.')
+  else add('schema-valid', 'Structured data JSON is valid', 'good', `Valid JSON-LD detected${types.size ? ` with types: ${[...types].slice(0, 5).join(', ')}` : ''}.`, 'Keep structured data accurate and aligned with visible content.')
   if (!hasOpenGraph) add('og-missing', 'Open Graph sharing metadata is missing', 'low', 'No Open Graph property was detected.', 'Add an accurate title, description and image for social link previews.')
   if (words < 120) add('thin-content', 'Page has relatively little readable text', 'medium', `${words} words detected in the HTML response.`, 'Confirm the page answers its intended query with useful, original content; do not add text just to reach a quota.')
   if (durationMs > 1800) add('slow-response', 'The page response was slow', 'medium', `${durationMs} ms to receive the response.`, 'Review server response time, caching and large render-blocking resources.')
+  else add('response-speed-ok', 'HTML response arrived promptly', 'good', `${durationMs} ms to receive the HTML response. This is not a Core Web Vitals measurement.`, 'Use a field-data or PageSpeed source to assess real-user Core Web Vitals.')
   if (links.length === 0) add('no-links', 'No crawlable links were found', 'low', 'The page contains no anchor elements.', 'Add descriptive internal links so visitors and crawlers can reach related pages.')
+  if (hasAnswerStructure) add('geo-answer-structure-ok', 'Content includes answer-friendly structure', 'good', 'Question headings, lists, or FAQ structured data were detected.', 'Keep answers concise, accurate, and supported by the surrounding content.')
+  else add('geo-answer-structure', 'Answer-friendly structure was not detected', 'low', 'No question headings, lists, or FAQ structured data were detected.', 'Consider clear question-and-answer sections where they genuinely help visitors.')
+  if (hasOrganizationEntity) {
+    add('geo-entity-ok', 'A clear organization or author entity is marked up', 'good', `Structured data identifies ${[...types].filter((type) => ['organization', 'person', 'localbusiness'].includes(type)).join(', ')}.`, 'Keep organization and author details consistent across the site.')
+    if (!jsonLd.hasSameAs) add('geo-sameas-missing', 'Entity references are incomplete', 'low', 'Organization or author structured data has no sameAs links.', 'Add only official profiles that clearly belong to this organization or author.')
+  } else add('geo-entity-missing', 'Organization or author entity was not detected', 'low', 'No Organization, Person, or LocalBusiness JSON-LD type was found.', 'Add accurate organization or author details and link them to the relevant pages.')
+
+  if (pageIndex === 0) {
+    if (siteSignals.robotsStatus >= 200 && siteSignals.robotsStatus < 300) add('robots-ok', 'robots.txt is available', 'good', `HTTP ${siteSignals.robotsStatus} at the site root.`, 'Keep crawl directives intentional and review them when site structure changes.')
+    else add('robots-missing', 'robots.txt was not found', 'low', `robots.txt returned HTTP ${siteSignals.robotsStatus || 'no response'}.`, 'Publish a robots.txt file if you need to manage crawler access.')
+    if (siteSignals.sitemapStatus >= 200 && siteSignals.sitemapStatus < 300) add('sitemap-ok', 'XML sitemap is available', 'good', `A sitemap returned HTTP ${siteSignals.sitemapStatus}.`, 'Keep sitemap URLs canonical and update it when public pages change.')
+    else add('sitemap-missing', 'XML sitemap was not found', 'medium', `The site sitemap returned HTTP ${siteSignals.sitemapStatus || 'no response'}.`, 'Publish a current XML sitemap and reference it from robots.txt.')
+    if (siteSignals.llmsStatus >= 200 && siteSignals.llmsStatus < 300) add('geo-llms-ok', 'llms.txt is available', 'good', 'A root-level llms.txt file was found.', 'Keep any AI-facing site guide accurate and consistent with published pages.')
+    else add('geo-llms-missing', 'llms.txt was not found', 'low', `The root-level llms.txt returned HTTP ${siteSignals.llmsStatus || 'no response'}.`, 'Consider publishing a concise, accurate llms.txt guide; it is an emerging convention, not a ranking requirement.')
+    const blockedBots = ['gptbot', 'claudebot', 'perplexitybot', 'google-extended'].filter((agent) => !isAllowedByRobots(siteSignals.robotsText, '/', agent))
+    if (blockedBots.length) add('geo-crawlers-blocked', 'Some AI crawlers are blocked by robots.txt', 'medium', `Blocked at the home path: ${blockedBots.join(', ')}.`, 'Confirm these crawler rules match your publishing and privacy preferences.')
+    else add('geo-crawlers-allowed', 'AI crawler access is not blocked at the home path', 'good', 'The checked AI user agents are not disallowed at /. This does not guarantee indexing or citation.', 'Review crawler access intentionally; allow only agents you are comfortable serving.')
+  }
+
+  if (types.has('localbusiness')) {
+    const hasAddress = /<address\b|["']streetAddress["']\s*:|["']addressLocality["']\s*:/i.test(html)
+    const hasPhone = /href\s*=\s*(["'])tel:|["']telephone["']\s*:/i.test(html)
+    if (hasAddress && hasPhone) add('local-nap-ok', 'Local business contact details are present', 'good', 'Address and phone signals were detected in the page HTML.', 'Keep business name, address, and phone consistent across public listings.')
+    else add('local-nap-missing', 'Local business contact details are incomplete', 'medium', `Address detected: ${hasAddress ? 'yes' : 'no'}; phone detected: ${hasPhone ? 'yes' : 'no'}.`, 'Add accurate public address and phone details where appropriate for this business.')
+  }
 
   return findings
 }
@@ -229,9 +397,9 @@ function getInternalLinks(html: string, baseUrl: string, originalHost: string) {
       if (!['http:', 'https:'].includes(target.protocol) || target.hostname !== originalHost) continue
       target.hash = ''
       target.search = ''
-      if (target.pathname === '/') continue
+      if (/\.(?:7z|avi|css|csv|docx?|gif|gz|ico|jpe?g|js|mp[34]|pdf|png|pptx?|svg|webp|xlsx?|zip)$/i.test(target.pathname)) continue
       urls.add(target.toString())
-      if (urls.size >= 7) break
+      if (urls.size >= 20) break
     } catch {
       continue
     }
@@ -239,7 +407,12 @@ function getInternalLinks(html: string, baseUrl: string, originalHost: string) {
   return [...urls]
 }
 
-export async function scanWebsite(input: string) {
+const SCAN_TIME_BUDGET_MS = 45_000
+
+export async function scanWebsite(
+  input: string,
+  options: { onProgress?: (progress: ScanProgress) => void } = {},
+) {
   let startUrl: URL
   try {
     startUrl = new URL(input.startsWith('http://') || input.startsWith('https://') ? input : `https://${input}`)
@@ -247,25 +420,123 @@ export async function scanWebsite(input: string) {
     throw new Error('Enter a valid website address, such as https://example.com.')
   }
   validateTarget(startUrl)
+  const scanStartedAt = Date.now()
+  const rootUrl = new URL('/', startUrl.origin)
+  const robotsResource = await fetchTextResource(new URL('/robots.txt', startUrl.origin), startUrl.hostname)
+    .catch(() => ({ status: 0, text: '' }))
+  const robotsText = robotsResource.text
+  if (robotsResource.status === 0 || robotsResource.status === 429 || robotsResource.status >= 500) {
+    throw new Error('The site’s robots.txt could not be checked safely. Please try again later.')
+  }
+  if (!isAllowedByRobots(robotsText, startUrl.pathname + startUrl.search)) {
+    throw new Error('The requested page is disallowed by the site’s robots.txt rules.')
+  }
+  options.onProgress?.({ phase: 'robots', pagesScanned: 0, maxPages: MAX_SCAN_PAGES, findingsCount: 0 })
 
-  const queue = [startUrl.toString()]
+  const llmsPromise = fetchTextResource(new URL('/llms.txt', startUrl.origin), startUrl.hostname)
+    .catch(() => ({ status: 0, text: '' }))
+  const sitemapCandidates = [...robotsText.matchAll(/^\s*sitemap\s*:\s*(\S+)/gim)].map((match) => match[1])
+  sitemapCandidates.push(new URL('/sitemap.xml', startUrl.origin).toString())
+  let sitemapStatus = 0
+  let sitemapPages: string[] = []
+  for (const candidate of [...new Set(sitemapCandidates)].slice(0, 2)) {
+    try {
+      const sitemapUrl = new URL(candidate, rootUrl)
+      if (sitemapUrl.hostname !== startUrl.hostname || !['http:', 'https:'].includes(sitemapUrl.protocol)) continue
+      if (!isAllowedByRobots(robotsText, sitemapUrl.pathname)) continue
+      const sitemap = await fetchTextResource(sitemapUrl, startUrl.hostname)
+      sitemapStatus = sitemap.status
+      if (sitemap.status >= 200 && sitemap.status < 300) {
+        sitemapPages = sitemapLocations(sitemap.text, rootUrl, startUrl.hostname)
+        break
+      }
+    } catch {
+      continue
+    }
+  }
+  const llmsResource = await llmsPromise
+  const siteSignals: SiteSignals = {
+    robotsText,
+    robotsStatus: robotsResource.status,
+    sitemapStatus,
+    llmsStatus: llmsResource.status,
+  }
+
+  const queue = [...new Set([startUrl.toString(), ...sitemapPages])]
+  const queued = new Set(queue)
   const visited = new Set<string>()
   const findings: SeoFinding[] = []
   let pagesScanned = 0
+  let blockedPages = 0
+  let timedOut = false
 
-  while (queue.length && pagesScanned < 6) {
+  while (queue.length && pagesScanned < MAX_SCAN_PAGES) {
+    if (pagesScanned > 0 && Date.now() - scanStartedAt >= SCAN_TIME_BUDGET_MS) {
+      timedOut = true
+      break
+    }
     const nextUrl = queue.shift()!
     if (visited.has(nextUrl)) continue
     visited.add(nextUrl)
-    const page = await fetchPage(new URL(nextUrl))
-    findings.push(...analyzePage(page, pagesScanned))
-    pagesScanned += 1
-    if (pagesScanned === 1) {
-      queue.push(...getInternalLinks(page.html, page.url, startUrl.hostname))
+    const target = new URL(nextUrl)
+    if (!isAllowedByRobots(robotsText, target.pathname + target.search)) {
+      blockedPages += 1
+      continue
     }
+
+    try {
+      const page = await fetchPage(target)
+      findings.push(...analyzePage(page, pagesScanned, siteSignals))
+      for (const internalLink of getInternalLinks(page.html, page.url, startUrl.hostname)) {
+        if (visited.has(internalLink) || queued.has(internalLink)) continue
+        queue.push(internalLink)
+        queued.add(internalLink)
+      }
+    } catch {
+      findings.push({
+        id: `${pagesScanned}-fetch-failed`,
+        url: target.toString(),
+        title: 'Page could not be fetched safely',
+        severity: 'high',
+        evidence: 'The request failed a timeout, response-type, or redirect safety check.',
+        recommendation: 'Check that this public page returns HTML and does not redirect to a different host.',
+        category: 'technical',
+        element: 'document response',
+      })
+    }
+    pagesScanned += 1
+    options.onProgress?.({
+      phase: 'crawl',
+      pagesScanned,
+      maxPages: MAX_SCAN_PAGES,
+      findingsCount: findings.length,
+      currentUrl: target.toString(),
+    })
   }
 
-  const deductions: Record<SeoFinding['severity'], number> = { critical: 25, high: 12, medium: 6, low: 2, good: 0 }
-  const score = Math.max(0, Math.min(100, 100 - findings.reduce((total, finding) => total + deductions[finding.severity], 0)))
-  return { score, pagesScanned, findings, scannedUrl: startUrl.toString() }
+  if (blockedPages > 0) {
+    findings.push({
+      id: 'site-robots-respected',
+      url: rootUrl.toString(),
+      title: 'Robots.txt rules were respected',
+      severity: 'good',
+      evidence: `${blockedPages} internal URL${blockedPages === 1 ? ' was' : 's were'} skipped because the site disallowed crawling.`,
+      recommendation: 'Review the site’s crawl rules if important pages should be included in future audits.',
+      category: 'technical',
+      element: 'robots.txt',
+    })
+  }
+
+  const scoreBreakdown = calculateSeoScoreBreakdown(findings)
+  const partial = timedOut || (queue.some((queuedUrl) => !visited.has(queuedUrl)) && pagesScanned < MAX_SCAN_PAGES)
+  return {
+    score: scoreBreakdown.seoScore,
+    geoScore: scoreBreakdown.geoScore,
+    scoreBreakdown,
+    pagesScanned,
+    maxPages: MAX_SCAN_PAGES,
+    partial,
+    findings,
+    scannedUrl: startUrl.toString(),
+  }
 }
