@@ -113,6 +113,29 @@ export const seoAiReviews = pgTable('seo_ai_reviews', {
   updatedAt: timestamp('updatedAt').notNull().defaultNow(),
 }, (table) => [unique('seo_ai_reviews_user_scan_unique').on(table.userId, table.scanId)])
 
+export type SeoContentDraftStatus = 'draft' | 'approved'
+
+export const seoContentDrafts = pgTable('seo_content_drafts', {
+  id: text('id').primaryKey(),
+  userId: text('userId').notNull(),
+  scanId: text('scanId').notNull(),
+  findingId: text('findingId').notNull(),
+  url: text('url').notNull(),
+  seoTitle: text('seoTitle').notNull(),
+  metaDescription: text('metaDescription').notNull(),
+  h1: text('h1').notNull(),
+  intro: text('intro').notNull(),
+  status: text('status').$type<SeoContentDraftStatus>().notNull().default('draft'),
+  createdAt: timestamp('createdAt').notNull().defaultNow(),
+  updatedAt: timestamp('updatedAt').notNull().defaultNow(),
+})
+
+export type SeoContentDraft = typeof seoContentDrafts.$inferSelect
+export type SeoContentDraftView = Omit<SeoContentDraft, 'userId' | 'createdAt' | 'updatedAt'> & {
+  createdAt: string
+  updatedAt: string
+}
+
 export type AdsCampaignPlatform = 'meta' | 'google'
 export type AdsCampaignObjective = 'awareness' | 'traffic' | 'leads' | 'sales'
 export type AdsCampaignDraftStatus = 'draft'

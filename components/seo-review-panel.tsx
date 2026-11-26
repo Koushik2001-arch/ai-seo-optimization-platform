@@ -1,18 +1,23 @@
 'use client'
 
 import { useState } from 'react'
-import { ArrowRight, Check, CircleAlert, CircleCheck, LoaderCircle, Sparkles } from 'lucide-react'
-import type { SeoAiReview, SeoFinding } from '@/lib/db/schema'
+import { ArrowRight, Check, CircleAlert, CircleCheck, Copy, LoaderCircle, Save, Sparkles } from 'lucide-react'
+import type { SeoAiReview, SeoContentDraftView, SeoFinding } from '@/lib/db/schema'
 
 type Props = {
   scanId: string
   findings: SeoFinding[]
   initialReview: SeoAiReview | null
+  initialContentDrafts: SeoContentDraftView[]
   onReviewChange: (review: SeoAiReview) => void
+  onContentDraftsChange: (drafts: SeoContentDraftView[]) => void
 }
 
-export function SeoReviewPanel({ scanId, findings, initialReview, onReviewChange }: Props) {
+export function SeoReviewPanel({ scanId, findings, initialReview, initialContentDrafts, onReviewChange, onContentDraftsChange }: Props) {
   const [review, setReview] = useState(initialReview)
+  const [contentDrafts, setContentDrafts] = useState(initialContentDrafts)
+  const [contentBusyId, setContentBusyId] = useState<string | null>(null)
+  const [contentMessage, setContentMessage] = useState('')
   const [pending, setPending] = useState(false)
   const [savingAction, setSavingAction] = useState<string | null>(null)
   const [error, setError] = useState('')
@@ -50,6 +55,63 @@ export function SeoReviewPanel({ scanId, findings, initialReview, onReviewChange
       setError(reviewError instanceof Error ? reviewError.message : 'The review status could not be checked.')
     } finally {
       setPending(false)
+    }
+  }
+
+  function syncContentDrafts(nextDrafts: SeoContentDraftView[]) {
+    setContentDrafts(nextDrafts)
+    onContentDraftsChange(nextDrafts)
+  }
+
+  async function generatePageCopy(finding: SeoFinding) {
+    setContentBusyId(finding.id)
+    setContentMessage('')
+    try {
+      const response = await fetch('/api/seo-content', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ scanId, findingId: finding.id }),
+      })
+      const result = await response.json()
+      if (!response.ok) throw new Error(typeof result.error === 'string' ? result.error : 'The content could not be generated.')
+      syncContentDrafts([result.draft, ...contentDrafts.filter((draft) => draft.findingId !== finding.id)])
+    } catch (draftError) {
+      setContentMessage(draftError instanceof Error ? draftError.message : 'The content could not be generated.')
+    } finally {
+      setContentBusyId(null)
+    }
+  }
+
+  function editDraft(id: string, field: 'seoTitle' | 'metaDescription' | 'h1' | 'intro', value: string) {
+    setContentDrafts((drafts) => drafts.map((draft) => draft.id === id ? { ...draft, [field]: value, status: 'draft' } : draft))
+  }
+
+  async function saveContentDraft(draft: SeoContentDraftView, status?: 'draft' | 'approved') {
+    setContentBusyId(draft.id)
+    setContentMessage('')
+    try {
+      const response = await fetch('/api/seo-content', {
+        method: 'PATCH',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ id: draft.id, seoTitle: draft.seoTitle, metaDescription: draft.metaDescription, h1: draft.h1, intro: draft.intro, status: status ?? draft.status }),
+      })
+      const result = await response.json()
+      if (!response.ok) throw new Error(typeof result.error === 'string' ? result.error : 'The content could not be saved.')
+      syncContentDrafts(contentDrafts.map((item) => item.id === draft.id ? result.draft : item))
+      setContentMessage(status === 'approved' ? 'Content approved in your workspace. It has not been published to the website.' : 'Draft saved.')
+    } catch (draftError) {
+      setContentMessage(draftError instanceof Error ? draftError.message : 'The content could not be saved.')
+    } finally {
+      setContentBusyId(null)
+    }
+  }
+
+  async function copyContent(draft: SeoContentDraftView) {
+    try {
+      await navigator.clipboard.writeText(`${draft.seoTitle}\n\nMeta description: ${draft.metaDescription}\n\nH1: ${draft.h1}\n\n${draft.intro}`)
+      setContentMessage('Content copied.')
+    } catch {
+      setContentMessage('Clipboard access is unavailable in this browser.')
     }
   }
 
@@ -141,6 +203,34 @@ export function SeoReviewPanel({ scanId, findings, initialReview, onReviewChange
           ))}
         </div>
       )}
+      <div className="seo-content-workbench">
+        <div className="seo-content-heading">
+          <div><span className="panel-kicker">EDITABLE CONTENT</span><h3>Page content drafts</h3><p>Generate copy from a specific scan finding, then edit and save it here. Approval keeps it in your workspace; it does not change your live site.</p></div>
+          <span className="seo-content-count">{contentDrafts.length} saved</span>
+        </div>
+        <div className="seo-content-finding-list">
+          {findings.filter((finding) => finding.category === 'on-page').map((finding) => {
+            const draft = contentDrafts.find((item) => item.findingId === finding.id)
+            return <article className="seo-content-finding" key={finding.id}>
+              <div className="seo-content-finding-copy"><b>{finding.title}</b><span>{finding.url}</span></div>
+              {draft ? <div className="seo-content-editor">
+                <label>SEO title<textarea rows={2} maxLength={180} value={draft.seoTitle} onChange={(event) => editDraft(draft.id, 'seoTitle', event.target.value)} /></label>
+                <label>Meta description<textarea rows={3} maxLength={400} value={draft.metaDescription} onChange={(event) => editDraft(draft.id, 'metaDescription', event.target.value)} /></label>
+                <label>Page heading (H1)<textarea rows={2} maxLength={180} value={draft.h1} onChange={(event) => editDraft(draft.id, 'h1', event.target.value)} /></label>
+                <label>Introduction<textarea rows={4} maxLength={1500} value={draft.intro} onChange={(event) => editDraft(draft.id, 'intro', event.target.value)} /></label>
+                <div className="seo-content-actions">
+                  <span className={`seo-content-status status-${draft.status}`}>{draft.status === 'approved' ? 'Approved in workspace' : 'Draft'}</span>
+                  <button className="seo-content-secondary" type="button" onClick={() => copyContent(draft)}><Copy size={13} /> Copy</button>
+                  <button className="seo-content-secondary" type="button" disabled={contentBusyId !== null} onClick={() => saveContentDraft(draft)}><Save size={13} /> Save edits</button>
+                  {draft.status !== 'approved' && <button className="seo-content-approve" type="button" disabled={contentBusyId !== null} onClick={() => saveContentDraft(draft, 'approved')}>{contentBusyId === draft.id ? <LoaderCircle size={13} className="spin" /> : <Check size={13} />} Approve</button>}
+                </div>
+              </div> : <button className="seo-content-generate" type="button" disabled={contentBusyId !== null} onClick={() => generatePageCopy(finding)}>{contentBusyId === finding.id ? <LoaderCircle size={14} className="spin" /> : <Sparkles size={14} />} Generate copy</button>}
+            </article>
+          })}
+          {!findings.some((finding) => finding.category === 'on-page') && <p className="seo-content-empty">This scan has no on-page findings to turn into content drafts.</p>}
+        </div>
+        {contentMessage && <p className="seo-content-message" role="status">{contentMessage}</p>}
+      </div>
       {error && <p className="seo-review-error" role="alert"><CircleAlert size={15} /> {error}</p>}
       {review?.status === 'completed' && completedCount === actionCount && actionCount > 0 && <p className="seo-review-finished"><CircleCheck size={15} /> All action items are marked complete. Re-run a live scan to check the changes.</p>}
     </section>
