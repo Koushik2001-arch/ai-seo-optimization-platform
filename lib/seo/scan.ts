@@ -252,10 +252,43 @@ function decodeText(value: string) {
     .trim()
 }
 
+const localBusinessTypeNames = new Set([
+  'localbusiness', 'animalshelter', 'automotivebusiness', 'childcare', 'dentist', 'drycleaningorlaundry',
+  'emergencyservice', 'employmentagency', 'entertainmentbusiness', 'financialservice', 'foodestablishment',
+  'governmentoffice', 'healthandbeautybusiness', 'homeandconstructionbusiness', 'internetcafe', 'legalservice',
+  'library', 'lodgingbusiness', 'medicalbusiness', 'professionalservice', 'radiostation', 'realestateagent',
+  'recyclingcenter', 'selfstorage', 'shoppingcenter', 'sportsactivitylocation', 'store', 'televisionstation',
+  'touristinformationcenter', 'travelagency', 'restaurant', 'cafeorcoffeeshop', 'bakery', 'barorpub',
+  'fastfoodrestaurant', 'medicalclinic', 'pharmacy', 'physician', 'hairsalon', 'beautysalon', 'accountingservice',
+  'attorney', 'autorepair', 'autodealer', 'insuranceagency', 'barbershop', 'nailsalon', 'movingcompany',
+  'plumber', 'electrician', 'gym',
+])
+
+type LocalBusinessSignals = {
+  types: string[]
+  hasName: boolean
+  hasAddress: boolean
+  hasPhone: boolean
+  hasCoordinates: boolean
+  hasOpeningHours: boolean
+}
+
+function schemaTypeName(value: string) {
+  return value.trim().toLowerCase().split(/[\\/#]/).filter(Boolean).at(-1)?.replace(/[^a-z0-9]/g, '') ?? ''
+}
+
+function hasSchemaValue(value: unknown): boolean {
+  if (typeof value === 'string') return value.trim().length > 0
+  if (typeof value === 'number') return Number.isFinite(value)
+  if (Array.isArray(value)) return value.some(hasSchemaValue)
+  return false
+}
+
 function getJsonLdSignals(html: string) {
   const scripts = [...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)]
     .filter((match) => getAttribute(match[1], 'type').toLowerCase() === 'application/ld+json')
   const types = new Set<string>()
+  const localBusinesses: LocalBusinessSignals[] = []
   let hasSameAs = false
   let invalid = false
 
@@ -267,9 +300,33 @@ function getJsonLdSignals(html: string) {
     if (!value || typeof value !== 'object') return
     const record = value as Record<string, unknown>
     const typeValue = record['@type']
-    if (typeof typeValue === 'string') types.add(typeValue.toLowerCase())
-    if (Array.isArray(typeValue)) typeValue.forEach((type) => { if (typeof type === 'string') types.add(type.toLowerCase()) })
-    if (Array.isArray(record.sameAs) ? record.sameAs.length > 0 : typeof record.sameAs === 'string' && record.sameAs.length > 0) hasSameAs = true
+    const entityTypes = (Array.isArray(typeValue) ? typeValue : [typeValue])
+      .filter((type): type is string => typeof type === 'string')
+      .map(schemaTypeName)
+      .filter(Boolean)
+    entityTypes.forEach((type) => types.add(type))
+    if (hasSchemaValue(record.sameAs)) hasSameAs = true
+
+    const businessTypes = entityTypes.filter((type) => localBusinessTypeNames.has(type))
+    if (businessTypes.length) {
+      const addressValue = record.address
+      const address = addressValue && typeof addressValue === 'object' && !Array.isArray(addressValue)
+        ? addressValue as Record<string, unknown>
+        : {}
+      const addressFields = ['streetAddress', 'addressLocality', 'addressRegion', 'postalCode', 'addressCountry']
+      const geoValue = record.geo
+      const geo = geoValue && typeof geoValue === 'object' && !Array.isArray(geoValue)
+        ? geoValue as Record<string, unknown>
+        : {}
+      localBusinesses.push({
+        types: businessTypes,
+        hasName: hasSchemaValue(record.name),
+        hasAddress: hasSchemaValue(addressValue) || addressFields.some((field) => hasSchemaValue(address[field])),
+        hasPhone: hasSchemaValue(record.telephone),
+        hasCoordinates: hasSchemaValue(geo.latitude) && hasSchemaValue(geo.longitude),
+        hasOpeningHours: hasSchemaValue(record.openingHours) || hasSchemaValue(record.openingHoursSpecification),
+      })
+    }
     Object.values(record).forEach(visit)
   }
 
@@ -280,7 +337,7 @@ function getJsonLdSignals(html: string) {
       invalid = true
     }
   }
-  return { found: scripts.length > 0, invalid, types, hasSameAs }
+  return { found: scripts.length > 0, invalid, types, hasSameAs, localBusinesses }
 }
 
 function categoryForFinding(id: string): SeoFindingCategory {
@@ -301,6 +358,7 @@ function selectorForFinding(id: string) {
   if (id.includes('schema')) return 'script[type="application/ld+json"]'
   if (id.includes('noindex')) return 'meta[name="robots"]'
   if (id.startsWith('geo-')) return 'robots.txt, llms.txt, headings and structured data'
+  if (id.startsWith('local-')) return 'script[type="application/ld+json"], address, a[href^="tel:"]'
   return 'document'
 }
 
@@ -322,7 +380,7 @@ function analyzePage(page: PageResponse, pageIndex: number, siteSignals: SiteSig
   const words = decodeText(html).split(/\s+/).filter(Boolean).length
   const jsonLd = getJsonLdSignals(html)
   const types = jsonLd.types
-  const hasOrganizationEntity = ['organization', 'person', 'localbusiness'].some((type) => types.has(type))
+  const hasOrganizationEntity = ['organization', 'person'].some((type) => types.has(type)) || jsonLd.localBusinesses.length > 0
   const hasQuestionHeading = [...html.matchAll(/<h[2-6]\b[^>]*>([\s\S]*?)<\/h[2-6]>/gi)].some((match) => decodeText(match[1]).includes('?'))
   const hasAnswerStructure = hasQuestionHeading || /<(ul|ol)\b/i.test(html) || types.has('faqpage')
   const findings: SeoFinding[] = []
@@ -360,7 +418,8 @@ function analyzePage(page: PageResponse, pageIndex: number, siteSignals: SiteSig
   if (hasAnswerStructure) add('geo-answer-structure-ok', 'Content includes answer-friendly structure', 'good', 'Question headings, lists, or FAQ structured data were detected.', 'Keep answers concise, accurate, and supported by the surrounding content.')
   else add('geo-answer-structure', 'Answer-friendly structure was not detected', 'low', 'No question headings, lists, or FAQ structured data were detected.', 'Consider clear question-and-answer sections where they genuinely help visitors.')
   if (hasOrganizationEntity) {
-    add('geo-entity-ok', 'A clear organization or author entity is marked up', 'good', `Structured data identifies ${[...types].filter((type) => ['organization', 'person', 'localbusiness'].includes(type)).join(', ')}.`, 'Keep organization and author details consistent across the site.')
+    const entityTypes = [...types].filter((type) => ['organization', 'person'].includes(type) || localBusinessTypeNames.has(type))
+    add('geo-entity-ok', 'A clear organization or author entity is marked up', 'good', `Structured data identifies ${entityTypes.slice(0, 5).join(', ')}.`, 'Keep organization and author details consistent across the site.')
     if (!jsonLd.hasSameAs) add('geo-sameas-missing', 'Entity references are incomplete', 'low', 'Organization or author structured data has no sameAs links.', 'Add only official profiles that clearly belong to this organization or author.')
   } else add('geo-entity-missing', 'Organization or author entity was not detected', 'low', 'No Organization, Person, or LocalBusiness JSON-LD type was found.', 'Add accurate organization or author details and link them to the relevant pages.')
 
@@ -376,11 +435,42 @@ function analyzePage(page: PageResponse, pageIndex: number, siteSignals: SiteSig
     else add('geo-crawlers-allowed', 'AI crawler access is not blocked at the home path', 'good', 'The checked AI user agents are not disallowed at /. This does not guarantee indexing or citation.', 'Review crawler access intentionally; allow only agents you are comfortable serving.')
   }
 
-  if (types.has('localbusiness')) {
-    const hasAddress = /<address\b|["']streetAddress["']\s*:|["']addressLocality["']\s*:/i.test(html)
-    const hasPhone = /href\s*=\s*(["'])tel:|["']telephone["']\s*:/i.test(html)
-    if (hasAddress && hasPhone) add('local-nap-ok', 'Local business contact details are present', 'good', 'Address and phone signals were detected in the page HTML.', 'Keep business name, address, and phone consistent across public listings.')
-    else add('local-nap-missing', 'Local business contact details are incomplete', 'medium', `Address detected: ${hasAddress ? 'yes' : 'no'}; phone detected: ${hasPhone ? 'yes' : 'no'}.`, 'Add accurate public address and phone details where appropriate for this business.')
+  if (pageIndex === 0 && jsonLd.localBusinesses.length) {
+    const businesses = jsonLd.localBusinesses
+    const businessTypes = [...new Set(businesses.flatMap((business) => business.types))].slice(0, 5)
+    add('local-entity-ok', 'Local business entity is marked up', 'good', `Detected schema.org business type${businessTypes.length === 1 ? '' : 's'}: ${businessTypes.join(', ')}.`, 'Keep this entity aligned with the business name and details shown to visitors.')
+
+    if (businesses.some((business) => business.hasName)) {
+      add('local-name-ok', 'Business name is present in structured data', 'good', 'A non-empty name was found on a recognized local-business entity.', 'Use the exact public business name consistently across your site and listings.')
+    } else {
+      add('local-name-missing', 'Business name is missing from structured data', 'medium', 'The detected local-business entity has no non-empty name property.', 'Add the accurate public business name to the LocalBusiness structured data.')
+    }
+
+    const hasAddress = businesses.some((business) => business.hasAddress) || /<address\b[^>]*>[\s\S]*?<\/address>/i.test(html)
+    if (hasAddress) {
+      add('local-address-ok', 'Address information was detected', 'good', 'A structured address or visible address block was found on the scanned page.', 'Keep published address details accurate; do not expose a private address for a service-area business.')
+    } else {
+      add('local-address-missing', 'No public address signal was detected', 'low', 'No structured address or visible address block was found. This scan cannot tell whether the business serves customers at a physical location.', 'For a storefront, add an accurate PostalAddress. For a service-area business, avoid publishing a private address and describe service areas instead.')
+    }
+
+    const hasPhone = businesses.some((business) => business.hasPhone) || /href\s*=\s*(["'])tel:/i.test(html)
+    if (hasPhone) {
+      add('local-phone-ok', 'A public phone signal was detected', 'good', 'A telephone property or tel: link was found.', 'Keep the number current and consistent with the details customers see elsewhere.')
+    } else {
+      add('local-phone-missing', 'No public phone signal was detected', 'low', 'No telephone property or tel: link was found in the scanned page.', 'If the business offers phone support, publish its current public number in visible content and structured data.')
+    }
+
+    if (businesses.some((business) => business.hasCoordinates)) {
+      add('local-geo-ok', 'Business coordinates are present', 'good', 'Latitude and longitude were found in GeoCoordinates structured data.', 'Verify coordinates point to the correct public location.')
+    } else {
+      add('local-geo-missing', 'Business coordinates were not detected', 'low', 'No GeoCoordinates with both latitude and longitude were found.', 'For a public physical location, add accurate coordinates; omit private residential coordinates.')
+    }
+
+    if (businesses.some((business) => business.hasOpeningHours)) {
+      add('local-hours-ok', 'Opening hours are marked up', 'good', 'Opening hours or an OpeningHoursSpecification was detected.', 'Keep hours current, including holiday exceptions where relevant.')
+    } else {
+      add('local-hours-missing', 'Opening hours were not detected', 'low', 'No openingHours or openingHoursSpecification property was found.', 'Add accurate hours for locations that receive customers; omit this for businesses without public operating hours.')
+    }
   }
 
   return findings
