@@ -8,6 +8,7 @@ import { consumeScanResponse } from '@/lib/seo/consume-scan-stream'
 import { MAX_SCAN_PAGES } from '@/lib/seo/constants'
 import type { ScanProgress } from '@/lib/seo/types'
 import { GoogleSearchConsoleCard } from '@/components/google-search-console-card'
+import { GoogleAnalyticsCard } from '@/components/google-analytics-card'
 import { ScanScoreBreakdown } from '@/components/scan-score-breakdown'
 import { SeoReviewPanel } from '@/components/seo-review-panel'
 import { AdsCampaignPlanner } from '@/components/ads-campaign-planner'
@@ -16,7 +17,7 @@ import type { AdsCampaignDraftView, AdsCreativeView, SeoAiReview, SeoFinding } f
 
 type Project = { id: string; websiteUrl: string; createdAt: string }
 type Scan = { id: string; projectId: string; websiteUrl: string; score: number; pagesScanned: number; findings: SeoFinding[]; createdAt: string; review: SeoAiReview | null; partial?: boolean; maxPages?: number }
-type Props = { name: string; userId: string; initialProjects: Project[]; initialScans: Scan[]; initialDrafts: AdsCampaignDraftView[]; initialCreatives: AdsCreativeView[]; initialUrl?: string; authorizationReturned?: boolean }
+type Props = { name: string; userId: string; initialProjects: Project[]; initialScans: Scan[]; initialDrafts: AdsCampaignDraftView[]; initialCreatives: AdsCreativeView[]; initialUrl?: string; authorizationReturned?: boolean; analyticsAuthorizationReturned?: boolean }
 type DestinationScanResult = { id: string; projectId: string; scannedUrl: string; score: number; pagesScanned: number; findings: SeoFinding[]; createdAt: string }
 
 function prettyDate(value: string) {
@@ -27,7 +28,7 @@ function hostLabel(value: string) {
   try { return new URL(value).hostname.replace(/^www\./, '') } catch { return value }
 }
 
-export function DashboardWorkspace({ name, userId, initialProjects, initialScans, initialDrafts, initialCreatives, initialUrl = '', authorizationReturned = false }: Props) {
+export function DashboardWorkspace({ name, userId, initialProjects, initialScans, initialDrafts, initialCreatives, initialUrl = '', authorizationReturned = false, analyticsAuthorizationReturned = false }: Props) {
   const router = useRouter()
   const [url, setUrl] = useState(initialUrl)
   const [projects, setProjects] = useState(initialProjects)
@@ -117,6 +118,7 @@ export function DashboardWorkspace({ name, userId, initialProjects, initialScans
           <a href="#websites"><Globe2 size={17} /> Websites <span>{projects.length}</span></a>
           <a href="#reports"><Search size={17} /> Scan reports <span>{scans.length}</span></a>
           <a href="#search-console"><BarChart3 size={17} /> Search Console</a>
+          <a href="#google-analytics"><BarChart3 size={17} /> Analytics</a>
           <a href="#ads"><Megaphone size={17} /> Ads planner <span>{initialDrafts.length}</span></a>
           <a href="#ads-creatives"><ImagePlus size={17} /> Creative studio <span>{initialCreatives.length}</span></a>
           <a href="/admin"><Sparkles size={17} /> Agency view <ArrowUpRight size={13} /></a>
@@ -145,6 +147,7 @@ export function DashboardWorkspace({ name, userId, initialProjects, initialScans
           </section>
 
           <GoogleSearchConsoleCard authorizationReturned={authorizationReturned} />
+          <GoogleAnalyticsCard authorizationReturned={analyticsAuthorizationReturned} />
           <AdsCampaignPlanner initialDrafts={initialDrafts} onDestinationChecked={syncDestinationScan} />
           <AdsCreativeStudio userId={userId} initialCreatives={initialCreatives} />
 

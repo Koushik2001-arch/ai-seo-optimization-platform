@@ -15,7 +15,7 @@ export default async function SignInPage() {
         <span className="panel-kicker">WELCOME BACK</span>
         <h1>Back to the work.</h1>
         <p>Sign in to review your real site scans and next steps.</p>
-        <AuthForm mode="sign-in" />
+        <AuthForm mode="sign-in" googleEnabled={Boolean(process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET)} />
         <p className="auth-switch">New to Rank Riot? <Link href="/sign-up">Create an account</Link></p>
       </section>
     </main>

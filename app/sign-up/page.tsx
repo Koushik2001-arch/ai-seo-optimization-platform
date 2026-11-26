@@ -21,7 +21,7 @@ export default async function SignUpPage({ searchParams }: { searchParams: Promi
         <span className="panel-kicker">YOUR WORKSPACE STARTS HERE</span>
         <h1>Make it real.</h1>
         <p>Create your account to run live website checks and keep your reports in one place.</p>
-        <AuthForm mode="sign-up" callbackURL={callbackURL} />
+        <AuthForm mode="sign-up" callbackURL={callbackURL} googleEnabled={Boolean(process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET)} />
         <p className="auth-switch">Already have an account? <Link href="/sign-in">Sign in</Link></p>
       </section>
     </main>

@@ -42,7 +42,7 @@ export function clearSearchConsoleToken(userId: string) {
   deleteTokenCacheEntry(GOOGLE_CONNECTOR_UID, searchConsoleTokenParams(userId))
 }
 
-async function getCallbackOrigin() {
+export async function getCallbackOrigin() {
   if (process.env.NODE_ENV !== 'production' && process.env.V0_RUNTIME_URL) {
     return new URL(process.env.V0_RUNTIME_URL).origin
   }
