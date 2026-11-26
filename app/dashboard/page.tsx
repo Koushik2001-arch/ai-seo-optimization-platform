@@ -1,10 +1,10 @@
-import { desc, eq } from 'drizzle-orm'
+import { and, desc, eq, inArray } from 'drizzle-orm'
 import { headers } from 'next/headers'
 import { redirect } from 'next/navigation'
 import { DashboardWorkspace } from '@/components/dashboard-workspace'
 import { auth } from '@/lib/auth'
 import { db } from '@/lib/db'
-import { adsCampaignDrafts, adsCreatives, seoAiReviews, seoContentDrafts, seoProjects, seoScans, type SeoFinding } from '@/lib/db/schema'
+import { adsCampaignDrafts, adsCreatives, seoAiReviews, seoContentDrafts, seoProjects, seoReportShares, seoScans, type SeoFinding } from '@/lib/db/schema'
 
 export default async function DashboardPage({ searchParams }: { searchParams: Promise<{ url?: string; gscConnected?: string; ga4Connected?: string }> }) {
   const session = await auth.api.getSession({ headers: await headers() })
@@ -24,6 +24,10 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
       .from(adsCreatives).where(eq(adsCreatives.userId, session.user.id)).orderBy(desc(adsCreatives.createdAt)).limit(100),
     searchParams,
   ])
+  const shareRows = scanRows.length ? await db.select({ scanId: seoReportShares.scanId, expiresAt: seoReportShares.expiresAt, revokedAt: seoReportShares.revokedAt })
+    .from(seoReportShares)
+    .where(and(eq(seoReportShares.userId, session.user.id), inArray(seoReportShares.scanId, scanRows.map((scan) => scan.id)))) : []
+  const activeShareByScan = new Map<string, string>(shareRows.filter((share) => !share.revokedAt && share.expiresAt.getTime() > Date.now()).map((share): [string, string] => [share.scanId, share.expiresAt.toISOString()]))
   const urlByProject = new Map(projectRows.map((project) => [project.id, project.websiteUrl]))
   const reviewByScan = new Map(reviewRows.map((review) => [review.scanId, {
     id: review.id,
@@ -45,7 +49,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
     const websiteUrl = urlByProject.get(scan.projectId)
     if (!websiteUrl) return []
     const contentDrafts = (contentDraftsByScan.get(scan.id) ?? []).map((draft) => ({ ...draft, createdAt: draft.createdAt.toISOString(), updatedAt: draft.updatedAt.toISOString() }))
-  return [{ ...scan, websiteUrl, findings: scan.findings as SeoFinding[], createdAt: scan.createdAt.toISOString(), review: reviewByScan.get(scan.id) ?? null, contentDrafts }]
+  return [{ ...scan, websiteUrl, findings: scan.findings as SeoFinding[], createdAt: scan.createdAt.toISOString(), review: reviewByScan.get(scan.id) ?? null, contentDrafts, shareExpiresAt: activeShareByScan.get(scan.id) ?? null }]
   })
 
   return <DashboardWorkspace name={session.user.name || session.user.email} userId={session.user.id} initialProjects={initialProjects} initialScans={initialScans} initialDrafts={initialDrafts} initialCreatives={initialCreatives} initialUrl={params.url?.slice(0, 2048)} authorizationReturned={params.gscConnected === '1'} analyticsAuthorizationReturned={params.ga4Connected === '1'} />
