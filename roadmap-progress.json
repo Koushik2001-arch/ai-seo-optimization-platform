@@ -83,14 +83,14 @@
     {
       "area": "Operations and growth",
       "requirement": "Google and Meta campaign lifecycle, creative preview, readiness checks, spend caps, pause controls, conversion reporting",
-      "status": "in progress",
-      "evidence": "Live read-only campaign reporting, creative storage/generation, destination SEO preflight, and saved campaign briefs exist. No campaign publish/pause controls, spend enforcement, or ad-policy approval flow was found."
+      "status": "blocked by external access/approval",
+      "evidence": "Live read-only campaign reporting, creative storage/generation, destination SEO preflight, and saved campaign briefs exist. Meta Connect authorization requests ads_read only; campaign publishing, pause controls, and spend enforcement require expanded write permissions and explicit account authorization. No ad-policy approval flow exists, so no campaign mutations are exposed."
     },
     {
       "area": "Teams, admin, and production hardening",
       "requirement": "Workspace membership, roles, approvals/comments, agency branding and billing views",
-      "status": "in progress",
-      "evidence": "Current workspace and admin surfaces are personal/admin overview views; multi-member roles, shared approvals/comments, and agency branding are not present in reviewed code."
+      "status": "blocked by external access/approval",
+      "evidence": "Current workspace and admin surfaces are personal/admin overview views; multi-member roles, shared approvals/comments, and agency branding are not present in reviewed code. These require new application tables and schema deployment; no migration or setup script was authorized, so implementation is deferred rather than backed by non-persistent or client-only state."
     },
     {
       "area": "Teams, admin, and production hardening",
