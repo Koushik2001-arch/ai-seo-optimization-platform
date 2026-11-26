@@ -78,7 +78,7 @@
       "area": "Operations and growth",
       "requirement": "Scheduled scans, retries, alerts, and weekly/monthly reports",
       "status": "in progress",
-      "evidence": "No scheduled scan/alert implementation or tests were found in the current app audit."
+      "evidence": "Weekly/monthly UTC schedules, pause/resume and alert endpoints, a CRON_SECRET-protected scan runner, bounded retries, and score-regression/recovery alerts are implemented. Schedule cadence tests, TypeScript checking, and the public preview render pass; a live authenticated cron run and weekly/monthly report delivery remain to be verified or completed."
     },
     {
       "area": "Operations and growth",
