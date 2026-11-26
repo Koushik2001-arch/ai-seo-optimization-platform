@@ -10,7 +10,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   const session = await auth.api.getSession({ headers: await headers() })
   if (!session?.user) redirect('/sign-in')
 
-  const latestScanTimestamps = db.select({ projectId: seoScans.projectId, createdAt: max(seoScans.createdAt) })
+  const latestScanTimestamps = db.select({ projectId: seoScans.projectId, createdAt: max(seoScans.createdAt).as('created_at') })
     .from(seoScans).where(eq(seoScans.userId, session.user.id)).groupBy(seoScans.projectId).as('latest_scan_timestamps')
   const [projectRows, scanRows, latestScanRows, reviewRows, contentDraftRows, draftRows, creativeRows, scheduleRows, alertRows, params] = await Promise.all([
     db.select({ id: seoProjects.id, websiteUrl: seoProjects.websiteUrl })
