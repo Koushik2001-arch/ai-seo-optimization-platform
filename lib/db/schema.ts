@@ -1,4 +1,4 @@
-import { jsonb, pgTable, text, timestamp, boolean, integer, unique } from 'drizzle-orm/pg-core'
+import { jsonb, pgTable, text, timestamp, boolean, integer, unique, index } from 'drizzle-orm/pg-core'
 
 export const user = pgTable('user', {
   id: text('id').primaryKey(),
@@ -324,6 +324,39 @@ export const auditLogs = pgTable('audit_logs', {
   targetId: text('targetid'),
   metadata: jsonb('metadata').notNull().default({}),
   createdAt: timestamp('createdat').notNull().defaultNow(),
+})
+
+export type WorkspaceApprovalStatus = 'pending' | 'approved' | 'changes_requested'
+
+export const workspaceApprovalRequests = pgTable('workspace_approval_requests', {
+  id: text('id').primaryKey(),
+  workspaceId: text('workspaceid').notNull(),
+  title: text('title').notNull(),
+  description: text('description').notNull().default(''),
+  status: text('status').$type<WorkspaceApprovalStatus>().notNull().default('pending'),
+  createdBy: text('createdby'),
+  decidedBy: text('decidedby'),
+  decisionNote: text('decisionnote'),
+  createdAt: timestamp('createdat').notNull().defaultNow(),
+  updatedAt: timestamp('updatedat').notNull().defaultNow(),
+}, (table) => [index('workspace_approval_requests_workspace_created_at_idx').on(table.workspaceId, table.createdAt.desc())])
+
+export const workspaceComments = pgTable('workspace_comments', {
+  id: text('id').primaryKey(),
+  workspaceId: text('workspaceid').notNull(),
+  requestId: text('requestid').notNull(),
+  authorUserId: text('authoruserid'),
+  body: text('body').notNull(),
+  createdAt: timestamp('createdat').notNull().defaultNow(),
+}, (table) => [index('workspace_comments_request_created_at_idx').on(table.requestId, table.createdAt)])
+
+export const workspaceSettings = pgTable('workspace_settings', {
+  workspaceId: text('workspaceid').primaryKey(),
+  brandName: text('brandname').notNull().default(''),
+  logoUrl: text('logourl'),
+  brandColor: text('brandcolor').notNull().default('#C8FF36'),
+  updatedBy: text('updatedby'),
+  updatedAt: timestamp('updatedat').notNull().defaultNow(),
 })
 
 export type Workspace = typeof workspaces.$inferSelect
