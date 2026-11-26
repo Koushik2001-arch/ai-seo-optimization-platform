@@ -153,6 +153,28 @@ export const seoGithubPullRequests = pgTable('seo_github_pull_requests', {
   createdAt: timestamp('createdAt').notNull().defaultNow(),
 })
 
+export type SeoDeploymentVerificationStatus = 'improved' | 'unchanged' | 'regressed'
+
+export const seoDeploymentVerifications = pgTable('seo_deployment_verifications', {
+  id: text('id').primaryKey(),
+  userId: text('userId').notNull(),
+  pullRequestId: text('pullRequestId').notNull(),
+  scanId: text('scanId').notNull(),
+  baselineScanId: text('baselineScanId').notNull(),
+  deploymentUrl: text('deploymentUrl').notNull(),
+  baselineScore: integer('baselineScore').notNull(),
+  score: integer('score').notNull(),
+  scoreDelta: integer('scoreDelta').notNull(),
+  pagesScanned: integer('pagesScanned').notNull(),
+  status: text('status').$type<SeoDeploymentVerificationStatus>().notNull(),
+  rollbackAt: timestamp('rollbackAt'),
+  rollbackReason: text('rollbackReason'),
+  rollbackReference: text('rollbackReference'),
+  createdAt: timestamp('createdAt').notNull().defaultNow(),
+})
+
+export type SeoDeploymentVerification = typeof seoDeploymentVerifications.$inferSelect
+
 export type AdsCampaignPlatform = 'meta' | 'google'
 export type AdsCampaignObjective = 'awareness' | 'traffic' | 'leads' | 'sales'
 export type AdsCampaignDraftStatus = 'draft'
