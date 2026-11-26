@@ -13,6 +13,7 @@ import { ScanScoreBreakdown } from '@/components/scan-score-breakdown'
 import { SeoReviewPanel } from '@/components/seo-review-panel'
 import { AdsCampaignPlanner } from '@/components/ads-campaign-planner'
 import { AdsCreativeStudio } from '@/components/ads-creative-studio'
+import { CompetitorInsights } from '@/components/competitor-insights'
 import type { AdsCampaignDraftView, AdsCreativeView, SeoAiReview, SeoContentDraftView, SeoFinding } from '@/lib/db/schema'
 
 type Project = { id: string; websiteUrl: string; createdAt: string }
@@ -124,6 +125,7 @@ export function DashboardWorkspace({ name, userId, initialProjects, initialScans
           <a href="#websites"><Globe2 size={17} /> Websites <span>{projects.length}</span></a>
           <a href="#reports"><Search size={17} /> Scan reports <span>{scans.length}</span></a>
           <a href="#search-console"><BarChart3 size={17} /> Keyword rankings</a>
+          <a href="#competitor-insights"><Globe2 size={17} /> Competitor insights</a>
           <a href="#google-analytics"><BarChart3 size={17} /> Analytics</a>
           <a href="#ads"><Megaphone size={17} /> Ads planner <span>{initialDrafts.length}</span></a>
           <a href="#ads-creatives"><ImagePlus size={17} /> Creative studio <span>{initialCreatives.length}</span></a>
@@ -152,6 +154,7 @@ export function DashboardWorkspace({ name, userId, initialProjects, initialScans
             {error && <p className="workspace-error" role="alert"><CircleAlert size={16} /> {error}</p>}
           </section>
 
+          <CompetitorInsights siteUrl={url} onSiteUrlChange={setUrl} />
           <GoogleSearchConsoleCard authorizationReturned={authorizationReturned} />
           <GoogleAnalyticsCard authorizationReturned={analyticsAuthorizationReturned} />
           <AdsCampaignPlanner initialDrafts={initialDrafts} onDestinationChecked={syncDestinationScan} />

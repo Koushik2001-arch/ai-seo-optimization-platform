@@ -411,8 +411,10 @@ const SCAN_TIME_BUDGET_MS = 45_000
 
 export async function scanWebsite(
   input: string,
-  options: { onProgress?: (progress: ScanProgress) => void } = {},
+  options: { onProgress?: (progress: ScanProgress) => void; maxPages?: number; timeBudgetMs?: number } = {},
 ) {
+  const maxPages = Math.min(MAX_SCAN_PAGES, Math.max(1, Math.floor(options.maxPages ?? MAX_SCAN_PAGES)))
+  const timeBudgetMs = Math.min(SCAN_TIME_BUDGET_MS, Math.max(1_000, options.timeBudgetMs ?? SCAN_TIME_BUDGET_MS))
   let startUrl: URL
   try {
     startUrl = new URL(input.startsWith('http://') || input.startsWith('https://') ? input : `https://${input}`)
@@ -431,7 +433,7 @@ export async function scanWebsite(
   if (!isAllowedByRobots(robotsText, startUrl.pathname + startUrl.search)) {
     throw new Error('The requested page is disallowed by the site’s robots.txt rules.')
   }
-  options.onProgress?.({ phase: 'robots', pagesScanned: 0, maxPages: MAX_SCAN_PAGES, findingsCount: 0 })
+  options.onProgress?.({ phase: 'robots', pagesScanned: 0, maxPages, findingsCount: 0 })
 
   const llmsPromise = fetchTextResource(new URL('/llms.txt', startUrl.origin), startUrl.hostname)
     .catch(() => ({ status: 0, text: '' }))
@@ -470,8 +472,8 @@ export async function scanWebsite(
   let blockedPages = 0
   let timedOut = false
 
-  while (queue.length && pagesScanned < MAX_SCAN_PAGES) {
-    if (pagesScanned > 0 && Date.now() - scanStartedAt >= SCAN_TIME_BUDGET_MS) {
+  while (queue.length && pagesScanned < maxPages) {
+    if (pagesScanned > 0 && Date.now() - scanStartedAt >= timeBudgetMs) {
       timedOut = true
       break
     }
@@ -508,7 +510,7 @@ export async function scanWebsite(
     options.onProgress?.({
       phase: 'crawl',
       pagesScanned,
-      maxPages: MAX_SCAN_PAGES,
+      maxPages,
       findingsCount: findings.length,
       currentUrl: target.toString(),
     })
@@ -528,13 +530,13 @@ export async function scanWebsite(
   }
 
   const scoreBreakdown = calculateSeoScoreBreakdown(findings)
-  const partial = timedOut || (queue.some((queuedUrl) => !visited.has(queuedUrl)) && pagesScanned < MAX_SCAN_PAGES)
+  const partial = timedOut || (queue.some((queuedUrl) => !visited.has(queuedUrl)) && pagesScanned < maxPages)
   return {
     score: scoreBreakdown.seoScore,
     geoScore: scoreBreakdown.geoScore,
     scoreBreakdown,
     pagesScanned,
-    maxPages: MAX_SCAN_PAGES,
+    maxPages,
     partial,
     findings,
     scannedUrl: startUrl.toString(),
