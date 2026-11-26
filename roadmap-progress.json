@@ -41,8 +41,8 @@
     {
       "area": "SEO/GEO/local reporting",
       "requirement": "Evidence-backed technical, on-page, performance, and structured-data scoring",
-      "status": "implemented",
-      "evidence": "Current crawler and score breakdown classify findings by category; automated tests are being added."
+      "status": "verified",
+      "evidence": "The crawler and score breakdown classify findings by category. Automated scoring tests pass for empty evidence, separate GEO/local signals, per-page averages, issue counts, and legacy findings."
     },
     {
       "area": "SEO/GEO/local reporting",
@@ -78,7 +78,7 @@
       "area": "Operations and growth",
       "requirement": "Scheduled scans, retries, alerts, and weekly/monthly reports",
       "status": "in progress",
-      "evidence": "Weekly/monthly UTC schedules, pause/resume and alert endpoints, a CRON_SECRET-protected scan runner, bounded retries, and score-regression/recovery alerts are implemented. The dashboard now derives each site's latest scan and score from saved scan history and labels monitoring as on schedule, overdue, failed, paused, manual, or awaiting its first scan. Authenticated rolling 7-day and 30-day CSV summaries aggregate real per-user scan data and are protected, no-store, and spreadsheet-formula-safe. Schedule/freshness and report aggregation tests pass. Live authenticated cron execution, signed-in dashboard/export verification, and automatic scheduled/email report delivery remain unverified or incomplete; no new integrations, environment variables, or setup scripts were added."
+      "evidence": "Weekly/monthly UTC schedules, pause/resume and alert endpoints, a CRON_SECRET-protected scan runner, bounded retries, and score-regression/recovery alerts are implemented. The dashboard now derives each site's latest scan and score from saved scan history and labels monitoring as on schedule, overdue, failed, paused, manual, or awaiting its first scan. Authenticated rolling 7-day and 30-day CSV summaries aggregate real per-user scan data and are protected, no-store, and spreadsheet-formula-safe. Schedule/freshness and report aggregation tests pass. Live authenticated cron execution and signed-in dashboard/export verification remain unverified. Scheduled email delivery is intentionally not included because the user declined adding email integrations or environment variables; no integration or migration/setup script was added."
     },
     {
       "area": "Operations and growth",
@@ -96,19 +96,19 @@
       "area": "Teams, admin, and production hardening",
       "requirement": "Protected admin operations and audit logs",
       "status": "in progress",
-      "evidence": "Admin page and access helper exist; no audit-log or broader protected operation flow was found in reviewed files."
+      "evidence": "Admin routes require a verified email matching the ADMIN_EMAILS allowlist; unit tests cover normalization and rejection cases. Broader protected admin operations and audit logging are not present in reviewed files."
     },
     {
       "area": "Teams, admin, and production hardening",
       "requirement": "Account/data deletion and reviewed privacy/terms",
       "status": "in progress",
-      "evidence": "Privacy and terms pages exist, but there is no account/data-deletion flow and legal text requires owner/counsel review before being treated as approved."
+      "evidence": "An authenticated account-settings deletion flow requires typed DELETE confirmation, optionally reauthenticates with the current password, removes owned app records and private creative blobs, and delegates Better Auth account removal. Unit tests verify private-file cleanup precedes database deletion, empty-file cleanup, and fail-closed behavior. The signed-in destructive path still needs authenticated end-to-end verification; privacy/terms text still requires owner or counsel review."
     },
     {
       "area": "End-to-end acceptance",
       "requirement": "Typecheck/build, migration, auth, browser E2E, and end-to-end journey verification",
       "status": "in progress",
-      "evidence": "No test files or test runner were present before this change. Existing route, authorization, and full journey checks have not been completed in this audit."
+      "evidence": "All 21 current Node tests and TypeScript checking pass. The production build passed before the latest cleanup/admin hardening edits and was not rerun per the user's no-scripts preference. Browser inspection confirmed the public homepage renders and unauthenticated dashboard access redirects to sign-in. Authenticated deletion, migration checks, and the full scan-to-analytics/ads journey remain unverified; no migration or setup scripts were applied per user preference."
     }
   ]
 }

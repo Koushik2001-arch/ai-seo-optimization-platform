@@ -9,6 +9,7 @@ import './admin.css'
 import './legal.css'
 import './seo-report.css'
 import './scan-schedule.css'
+import './account-settings.css'
 
 export const metadata: Metadata = {
   title: 'Rank Riot — Live SEO audits and growth workspace',
