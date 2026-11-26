@@ -260,3 +260,27 @@ export const seoScanAlerts = pgTable('seo_scan_alerts', {
 })
 
 export type SeoScanAlert = typeof seoScanAlerts.$inferSelect
+
+export const seoRankChecks = pgTable('seo_rank_checks', {
+  id: text('id').primaryKey(),
+  userId: text('userId').notNull(),
+  projectId: text('projectId').notNull(),
+  keywords: jsonb('keywords').notNull(),
+  competitorDomains: jsonb('competitorDomains').notNull(),
+  locationCode: integer('locationCode').notNull(),
+  languageCode: text('languageCode').notNull(),
+  results: jsonb('results').notNull(),
+  createdAt: timestamp('createdAt').notNull().defaultNow(),
+})
+
+export const seoRankTrackers = pgTable('seo_rank_trackers', {
+  id: text('id').primaryKey(),
+  userId: text('userId').notNull(),
+  projectId: text('projectId').notNull(),
+  keywords: jsonb('keywords').notNull().default([]),
+  competitorDomains: jsonb('competitorDomains').notNull().default([]),
+  locationCode: integer('locationCode').notNull().default(2840),
+  languageCode: text('languageCode').notNull().default('en'),
+  createdAt: timestamp('createdAt').notNull().defaultNow(),
+  updatedAt: timestamp('updatedAt').notNull().defaultNow(),
+})

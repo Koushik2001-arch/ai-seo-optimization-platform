@@ -4,6 +4,7 @@ import { FormEvent, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { Activity, ArrowDownToLine, ArrowRight, ArrowUpRight, BarChart3, Clock3, CircleAlert, CircleCheck, Globe2, ImagePlus, LoaderCircle, LogOut, Megaphone, Search, ShieldCheck, Sparkles } from 'lucide-react'
 import { authClient } from '@/lib/auth-client'
+import { AccountDeletionPanel } from '@/components/account-deletion-panel'
 import { consumeScanResponse } from '@/lib/seo/consume-scan-stream'
 import { MAX_SCAN_PAGES } from '@/lib/seo/constants'
 import { getProjectScanFreshness } from '@/lib/seo/schedules'
@@ -23,7 +24,7 @@ type Project = { id: string; websiteUrl: string; lastScannedAt: string | null; l
 type Scan = { id: string; projectId: string; websiteUrl: string; score: number; pagesScanned: number; findings: SeoFinding[]; createdAt: string; review: SeoAiReview | null; contentDrafts: SeoContentDraftView[]; shareExpiresAt?: string | null; partial?: boolean; maxPages?: number }
 type Schedule = { id: string; projectId: string; frequency: SeoScanFrequency; nextRunAt: string; lastRunAt: string | null; lastStatus: SeoScanScheduleStatus; consecutiveFailures: number; lastError: string | null }
 type Alert = { id: string; projectId: string; alertType: SeoScanAlertType; message: string; isRead: boolean; createdAt: string }
-type Props = { name: string; userId: string; initialProjects: Project[]; initialScans: Scan[]; initialDrafts: AdsCampaignDraftView[]; initialCreatives: AdsCreativeView[]; initialSchedules: Schedule[]; initialAlerts: Alert[]; initialNow: string; initialUrl?: string; authorizationReturned?: boolean; analyticsAuthorizationReturned?: boolean }
+type Props = { name: string; email: string; userId: string; initialProjects: Project[]; initialScans: Scan[]; initialDrafts: AdsCampaignDraftView[]; initialCreatives: AdsCreativeView[]; initialSchedules: Schedule[]; initialAlerts: Alert[]; initialNow: string; initialUrl?: string; authorizationReturned?: boolean; analyticsAuthorizationReturned?: boolean }
 type DestinationScanResult = { id: string; projectId: string; scannedUrl: string; score: number; pagesScanned: number; findings: SeoFinding[]; createdAt: string }
 
 function prettyDate(value: string) {
@@ -34,7 +35,7 @@ function hostLabel(value: string) {
   try { return new URL(value).hostname.replace(/^www\./, '') } catch { return value }
 }
 
-export function DashboardWorkspace({ name, userId, initialProjects, initialScans, initialDrafts, initialCreatives, initialSchedules, initialAlerts, initialNow, initialUrl = '', authorizationReturned = false, analyticsAuthorizationReturned = false }: Props) {
+export function DashboardWorkspace({ name, email, userId, initialProjects, initialScans, initialDrafts, initialCreatives, initialSchedules, initialAlerts, initialNow, initialUrl = '', authorizationReturned = false, analyticsAuthorizationReturned = false }: Props) {
   const router = useRouter()
   const [url, setUrl] = useState(initialUrl)
   const [projects, setProjects] = useState(initialProjects)
@@ -147,6 +148,7 @@ export function DashboardWorkspace({ name, userId, initialProjects, initialScans
           <a href="#ads"><Megaphone size={17} /> Ads planner <span>{initialDrafts.length}</span></a>
           <a href="#ads-creatives"><ImagePlus size={17} /> Creative studio <span>{initialCreatives.length}</span></a>
           <a href="/admin"><Sparkles size={17} /> Agency view <ArrowUpRight size={13} /></a>
+          <a href="#profile"><ShieldCheck size={17} /> Account &amp; privacy</a>
         </nav>
         <div className="workspace-sidebar-bottom">
           <div className="workspace-security"><ShieldCheck size={16} /><span><b>Your data is private</b><small>Only your account can see these reports.</small></span></div>
@@ -198,6 +200,12 @@ export function DashboardWorkspace({ name, userId, initialProjects, initialScans
           <section className="workspace-section" id="reports"><div className="workspace-section-heading"><div><span className="panel-kicker">REAL CRAWL HISTORY</span><h2>Recent reports</h2></div><span className="workspace-count">{scans.length} saved</span></div>
             <nav className="report-export-actions" aria-label="Download scan summaries"><a className="report-print-button" href="/api/seo-reports?period=weekly"><ArrowDownToLine size={14} /> Weekly · 7 days CSV</a><a className="report-print-button" href="/api/seo-reports?period=monthly"><ArrowDownToLine size={14} /> Monthly · 30 days CSV</a></nav>
             {scans.length ? <div className="workspace-report-list">{scans.map((scan) => <button className="workspace-report-row" key={scan.id} onClick={() => { setActiveScan(scan); window.scrollTo({ top: 0, behavior: 'smooth' }) }}><span className="report-score">{scan.score}</span><span className="report-summary"><b>{hostLabel(scan.websiteUrl)}</b><small>{scan.pagesScanned} pages · {scan.findings.length} findings</small></span><time>{prettyDate(scan.createdAt)}</time><ArrowRight size={15} /></button>)}</div> : <div className="workspace-empty"><Search size={22} /><p>Your live scan reports will be saved here. Nothing here is sample data.</p></div>}
+          </section>
+
+          <section className="workspace-section" id="profile" aria-labelledby="account-settings-title">
+            <div className="workspace-section-heading"><div><span className="panel-kicker">ACCOUNT AND PRIVACY</span><h2 id="account-settings-title">Account settings</h2></div></div>
+            <p className="account-settings-email">Signed in as <strong>{email}</strong></p>
+            <AccountDeletionPanel email={email} />
           </section>
 
           <footer className="workspace-footer"><span><ShieldCheck size={14} /> Scan results are technical checks of public pages, not a promise of search ranking.</span><a href="/">Back to Rank Riot <ArrowUpRight size={12} /></a></footer>

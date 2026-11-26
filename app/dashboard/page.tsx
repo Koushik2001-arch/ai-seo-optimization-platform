@@ -76,5 +76,5 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   return [{ ...scan, websiteUrl, findings: scan.findings as SeoFinding[], createdAt: scan.createdAt.toISOString(), review: reviewByScan.get(scan.id) ?? null, contentDrafts, shareExpiresAt: activeShareByScan.get(scan.id) ?? null }]
   })
 
-  return <DashboardWorkspace name={session.user.name || session.user.email} userId={session.user.id} initialProjects={initialProjects} initialScans={initialScans} initialDrafts={initialDrafts} initialCreatives={initialCreatives} initialSchedules={initialSchedules} initialAlerts={initialAlerts} initialNow={new Date().toISOString()} initialUrl={params.url?.slice(0, 2048)} authorizationReturned={params.gscConnected === '1'} analyticsAuthorizationReturned={params.ga4Connected === '1'} />
+  return <DashboardWorkspace name={session.user.name || session.user.email} email={session.user.email} userId={session.user.id} initialProjects={initialProjects} initialScans={initialScans} initialDrafts={initialDrafts} initialCreatives={initialCreatives} initialSchedules={initialSchedules} initialAlerts={initialAlerts} initialNow={new Date().toISOString()} initialUrl={params.url?.slice(0, 2048)} authorizationReturned={params.gscConnected === '1'} analyticsAuthorizationReturned={params.ga4Connected === '1'} />
 }

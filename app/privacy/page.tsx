@@ -49,7 +49,7 @@ const sections = [
     title: 'Retention and deletion',
     paragraphs: [
       'We retain each category of information for [RETENTION PERIODS BY CATEGORY] or as needed for the purposes above, legal obligations, dispute resolution, and security. Specify separate periods for account records, scans, connected-account reports, logs, backups, and billing records.',
-      'To request access, correction, export, or deletion, contact [PRIVACY CONTACT EMAIL] or use [IN-APP REQUEST METHOD]. State how quickly requests are handled, which data is deleted, any exceptions, and the backup deletion schedule. Account deletion is not fully self-service unless the product actually provides that function.',
+      'You can delete your account from Account & privacy in the signed-in workspace. The app removes active workspace records, connected-account tokens stored here, and private creative files. This does not delete GitHub pull requests already created, data held by third-party providers, or backup copies immediately. Before publication, specify retention periods, legal exceptions, response times for other requests, and the backup deletion schedule.',
     ],
   },
   {

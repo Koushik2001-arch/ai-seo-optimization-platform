@@ -1,4 +1,5 @@
 import { betterAuth } from 'better-auth'
+import { deleteAccountData } from '@/lib/delete-account-data'
 import { pool } from '@/lib/db'
 
 const v0PreviewOrigin = 'https://ai-seo-optimization-platform-3a246fa18c92704d.v0.build'
@@ -28,6 +29,12 @@ export const auth = betterAuth({
   emailAndPassword: {
     enabled: true,
     autoSignIn: true,
+  },
+  user: {
+    deleteUser: {
+      enabled: true,
+      beforeDelete: async (authUser) => deleteAccountData(authUser.id, authUser.email),
+    },
   },
   trustedOrigins: [
     ...(process.env.NODE_ENV === 'development'
