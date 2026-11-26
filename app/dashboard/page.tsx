@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray } from 'drizzle-orm'
+import { and, desc, eq, inArray, max } from 'drizzle-orm'
 import { headers } from 'next/headers'
 import { redirect } from 'next/navigation'
 import { DashboardWorkspace } from '@/components/dashboard-workspace'
@@ -10,11 +10,20 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   const session = await auth.api.getSession({ headers: await headers() })
   if (!session?.user) redirect('/sign-in')
 
-  const [projectRows, scanRows, reviewRows, contentDraftRows, draftRows, creativeRows, scheduleRows, alertRows, params] = await Promise.all([
-    db.select({ id: seoProjects.id, websiteUrl: seoProjects.websiteUrl, createdAt: seoProjects.createdAt })
+  const latestScanTimestamps = db.select({ projectId: seoScans.projectId, createdAt: max(seoScans.createdAt) })
+    .from(seoScans).where(eq(seoScans.userId, session.user.id)).groupBy(seoScans.projectId).as('latest_scan_timestamps')
+  const [projectRows, scanRows, latestScanRows, reviewRows, contentDraftRows, draftRows, creativeRows, scheduleRows, alertRows, params] = await Promise.all([
+    db.select({ id: seoProjects.id, websiteUrl: seoProjects.websiteUrl })
       .from(seoProjects).where(eq(seoProjects.userId, session.user.id)).orderBy(desc(seoProjects.updatedAt)).limit(50),
     db.select({ id: seoScans.id, projectId: seoScans.projectId, score: seoScans.score, pagesScanned: seoScans.pagesScanned, findings: seoScans.findings, createdAt: seoScans.createdAt })
       .from(seoScans).where(eq(seoScans.userId, session.user.id)).orderBy(desc(seoScans.createdAt)).limit(20),
+    db.select({ projectId: latestScanTimestamps.projectId, score: seoScans.score, createdAt: seoScans.createdAt })
+      .from(latestScanTimestamps)
+      .innerJoin(seoScans, and(
+        eq(seoScans.userId, session.user.id),
+        eq(seoScans.projectId, latestScanTimestamps.projectId),
+        eq(seoScans.createdAt, latestScanTimestamps.createdAt),
+      )),
     db.select({ id: seoAiReviews.id, scanId: seoAiReviews.scanId, status: seoAiReviews.status, stages: seoAiReviews.stages, createdAt: seoAiReviews.createdAt, updatedAt: seoAiReviews.updatedAt })
       .from(seoAiReviews).where(eq(seoAiReviews.userId, session.user.id)).orderBy(desc(seoAiReviews.updatedAt)).limit(20),
     db.select({ id: seoContentDrafts.id, scanId: seoContentDrafts.scanId, findingId: seoContentDrafts.findingId, url: seoContentDrafts.url, seoTitle: seoContentDrafts.seoTitle, metaDescription: seoContentDrafts.metaDescription, h1: seoContentDrafts.h1, intro: seoContentDrafts.intro, status: seoContentDrafts.status, createdAt: seoContentDrafts.createdAt, updatedAt: seoContentDrafts.updatedAt }).from(seoContentDrafts).where(eq(seoContentDrafts.userId, session.user.id)).orderBy(desc(seoContentDrafts.updatedAt)).limit(200),
@@ -46,7 +55,16 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
     drafts.push(draft)
     contentDraftsByScan.set(draft.scanId, drafts)
   }
-  const initialProjects = projectRows.map((project) => ({ ...project, createdAt: project.createdAt.toISOString() }))
+  const latestScanByProject = new Map(latestScanRows.map((scan) => [scan.projectId, scan]))
+  const initialProjects = projectRows.map((project) => {
+    const latestScan = latestScanByProject.get(project.id)
+    return {
+      id: project.id,
+      websiteUrl: project.websiteUrl,
+      lastScannedAt: latestScan?.createdAt.toISOString() ?? null,
+      latestScore: latestScan?.score ?? null,
+    }
+  }).sort((left, right) => (right.lastScannedAt ?? '').localeCompare(left.lastScannedAt ?? ''))
   const initialSchedules = scheduleRows.map((schedule) => ({ ...schedule, nextRunAt: schedule.nextRunAt.toISOString(), lastRunAt: schedule.lastRunAt?.toISOString() ?? null }))
   const initialAlerts = alertRows.map((alert) => ({ ...alert, createdAt: alert.createdAt.toISOString() }))
   const initialDrafts = draftRows.map((draft) => ({ ...draft, createdAt: draft.createdAt.toISOString(), updatedAt: draft.updatedAt.toISOString() }))
@@ -58,5 +76,5 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   return [{ ...scan, websiteUrl, findings: scan.findings as SeoFinding[], createdAt: scan.createdAt.toISOString(), review: reviewByScan.get(scan.id) ?? null, contentDrafts, shareExpiresAt: activeShareByScan.get(scan.id) ?? null }]
   })
 
-  return <DashboardWorkspace name={session.user.name || session.user.email} userId={session.user.id} initialProjects={initialProjects} initialScans={initialScans} initialDrafts={initialDrafts} initialCreatives={initialCreatives} initialSchedules={initialSchedules} initialAlerts={initialAlerts} initialUrl={params.url?.slice(0, 2048)} authorizationReturned={params.gscConnected === '1'} analyticsAuthorizationReturned={params.ga4Connected === '1'} />
+  return <DashboardWorkspace name={session.user.name || session.user.email} userId={session.user.id} initialProjects={initialProjects} initialScans={initialScans} initialDrafts={initialDrafts} initialCreatives={initialCreatives} initialSchedules={initialSchedules} initialAlerts={initialAlerts} initialNow={new Date().toISOString()} initialUrl={params.url?.slice(0, 2048)} authorizationReturned={params.gscConnected === '1'} analyticsAuthorizationReturned={params.ga4Connected === '1'} />
 }
