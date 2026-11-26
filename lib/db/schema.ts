@@ -136,6 +136,23 @@ export type SeoContentDraftView = Omit<SeoContentDraft, 'userId' | 'createdAt' |
   updatedAt: string
 }
 
+export const seoGithubPullRequests = pgTable('seo_github_pull_requests', {
+  id: text('id').primaryKey(),
+  proposalId: text('proposalId').notNull().unique(),
+  userId: text('userId').notNull(),
+  scanId: text('scanId').notNull(),
+  draftId: text('draftId').notNull(),
+  repositoryOwner: text('repositoryOwner').notNull(),
+  repositoryName: text('repositoryName').notNull(),
+  baseBranch: text('baseBranch').notNull(),
+  headBranch: text('headBranch').notNull(),
+  filePath: text('filePath').notNull(),
+  fileSha: text('fileSha').notNull(),
+  pullRequestUrl: text('pullRequestUrl').notNull(),
+  pullRequestNumber: integer('pullRequestNumber').notNull(),
+  createdAt: timestamp('createdAt').notNull().defaultNow(),
+})
+
 export type AdsCampaignPlatform = 'meta' | 'google'
 export type AdsCampaignObjective = 'awareness' | 'traffic' | 'leads' | 'sales'
 export type AdsCampaignDraftStatus = 'draft'
