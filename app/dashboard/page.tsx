@@ -6,7 +6,7 @@ import { auth } from '@/lib/auth'
 import { db } from '@/lib/db'
 import { adsCampaignDrafts, adsCreatives, seoAiReviews, seoProjects, seoScans, type SeoFinding } from '@/lib/db/schema'
 
-export default async function DashboardPage({ searchParams }: { searchParams: Promise<{ url?: string; gscConnected?: string }> }) {
+export default async function DashboardPage({ searchParams }: { searchParams: Promise<{ url?: string; gscConnected?: string; ga4Connected?: string }> }) {
   const session = await auth.api.getSession({ headers: await headers() })
   if (!session?.user) redirect('/sign-in')
 
@@ -40,5 +40,5 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
     return [{ ...scan, websiteUrl, findings: scan.findings as SeoFinding[], createdAt: scan.createdAt.toISOString(), review: reviewByScan.get(scan.id) ?? null }]
   })
 
-  return <DashboardWorkspace name={session.user.name || session.user.email} userId={session.user.id} initialProjects={initialProjects} initialScans={initialScans} initialDrafts={initialDrafts} initialCreatives={initialCreatives} initialUrl={params.url?.slice(0, 2048)} authorizationReturned={params.gscConnected === '1'} />
+  return <DashboardWorkspace name={session.user.name || session.user.email} userId={session.user.id} initialProjects={initialProjects} initialScans={initialScans} initialDrafts={initialDrafts} initialCreatives={initialCreatives} initialUrl={params.url?.slice(0, 2048)} authorizationReturned={params.gscConnected === '1'} analyticsAuthorizationReturned={params.ga4Connected === '1'} />
 }

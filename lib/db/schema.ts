@@ -47,6 +47,7 @@ export const verification = pgTable('verification', {
 })
 
 export type FindingSeverity = 'critical' | 'high' | 'medium' | 'low' | 'good'
+export type SeoFindingCategory = 'technical' | 'on-page' | 'performance' | 'structured-data' | 'geo' | 'local'
 
 export type SeoFinding = {
   id: string
@@ -55,6 +56,8 @@ export type SeoFinding = {
   severity: FindingSeverity
   evidence: string
   recommendation: string
+  category?: SeoFindingCategory
+  element?: string
 }
 
 export const seoProjects = pgTable('seo_projects', {

@@ -5,6 +5,7 @@ import { ArrowUpRight, CircleAlert, CircleCheck, ExternalLink, LoaderCircle, Meg
 import { createAdsCampaignDraft, deleteAdsCampaignDraft } from '@/app/dashboard/actions'
 import { GoogleAdsReporting } from '@/components/google-ads-reporting'
 import { MetaAdsReporting } from '@/components/meta-ads-reporting'
+import { consumeScanResponse } from '@/lib/seo/consume-scan-stream'
 import type { AdsCampaignDraftView, AdsCampaignObjective, AdsCampaignPlatform, SeoFinding } from '@/lib/db/schema'
 
 const objectiveLabels: Record<AdsCampaignObjective, string> = {
@@ -98,8 +99,7 @@ export function AdsCampaignPlanner({ initialDrafts, onDestinationChecked }: { in
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ url: destinationUrl.trim() }),
       })
-      const result = await response.json()
-      if (!response.ok) throw new Error(typeof result.error === 'string' ? result.error : 'The destination page could not be checked.')
+      const result = await consumeScanResponse(response)
       const scan: DestinationScan = {
         id: result.id,
         projectId: result.projectId,
@@ -182,7 +182,7 @@ export function AdsCampaignPlanner({ initialDrafts, onDestinationChecked }: { in
                 {checkingDestination ? 'Checking' : 'Check page'}
               </button>
             </div>
-            <small>SEO preflight · up to 6 same-site pages</small>
+            <small>SEO preflight · up to 50 robots-permitted pages</small>
           </div>
           <label>Daily budget estimate (USD)
             <span className="ads-budget-input"><span aria-hidden="true">$</span><input type="number" min="0.01" max="100000" step="0.01" value={dailyBudget} onChange={(event) => setDailyBudget(event.target.value)} placeholder="50.00" required disabled={pending} /></span>

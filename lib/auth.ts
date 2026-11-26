@@ -2,6 +2,8 @@ import { betterAuth } from 'better-auth'
 import { pool } from '@/lib/db'
 
 const v0PreviewOrigin = 'https://ai-seo-optimization-platform-3a246fa18c92704d.v0.build'
+const googleClientId = process.env.GOOGLE_CLIENT_ID
+const googleClientSecret = process.env.GOOGLE_CLIENT_SECRET
 
 export const auth = betterAuth({
   database: pool,
@@ -13,6 +15,16 @@ export const auth = betterAuth({
         ? `https://${process.env.VERCEL_URL}`
         : process.env.V0_RUNTIME_URL ??
           (process.env.NODE_ENV === 'development' ? v0PreviewOrigin : undefined)),
+  ...(googleClientId && googleClientSecret
+    ? {
+        socialProviders: {
+          google: {
+            clientId: googleClientId,
+            clientSecret: googleClientSecret,
+          },
+        },
+      }
+    : {}),
   emailAndPassword: {
     enabled: true,
     autoSignIn: true,
