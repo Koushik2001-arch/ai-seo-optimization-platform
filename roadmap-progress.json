@@ -24,7 +24,7 @@
       "area": "Reviewed fix-to-deploy",
       "requirement": "Human-approved, least-privilege GitHub proposal PR and downloadable fix pack",
       "status": "implemented",
-      "evidence": "Existing flow writes an approved proposal artifact on a branch and opens a PR; the downloadable HTML pack is advisory and does not publish changes."
+      "evidence": "Existing flow writes an approved proposal artifact on a branch and opens a PR; the downloadable HTML pack is advisory and does not publish changes. Duplicate-request recovery now accepts only the expected repository, branch, base, proposal artifact, and exact approved file content. Unit tests cover exact matching and reject malformed or mismatched PR/file data; a live GitHub round trip remains unverified."
     },
     {
       "area": "Reviewed fix-to-deploy",
