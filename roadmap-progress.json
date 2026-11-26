@@ -1,0 +1,114 @@
+{
+  "updatedAt": "2026-11-26",
+  "statuses": ["implemented", "verified", "blocked by external access/approval", "in progress"],
+  "requirements": [
+    {
+      "area": "Baseline and safety",
+      "requirement": "Map PDF requirements to current code and track per-requirement status",
+      "status": "in progress",
+      "evidence": "Initial code and integration audit completed; this ledger will be updated as flows are implemented and verified."
+    },
+    {
+      "area": "Baseline and safety",
+      "requirement": "Automated tests for current SEO scoring behavior",
+      "status": "verified",
+      "evidence": "Node test coverage passes for empty evidence, score separation, per-page averaging that excludes passing-only pages, and legacy category classification."
+    },
+    {
+      "area": "Reviewed fix-to-deploy",
+      "requirement": "Generate evidence-linked remediation plans and editable content proposals",
+      "status": "implemented",
+      "evidence": "Existing scan review and content draft APIs persist review state per user; explicit approval is required before delivery."
+    },
+    {
+      "area": "Reviewed fix-to-deploy",
+      "requirement": "Human-approved, least-privilege GitHub proposal PR and downloadable fix pack",
+      "status": "implemented",
+      "evidence": "Existing flow writes an approved proposal artifact on a branch and opens a PR; the downloadable HTML pack is advisory and does not publish changes."
+    },
+    {
+      "area": "Reviewed fix-to-deploy",
+      "requirement": "Compare post-deploy scan against baseline and retain manual rollback records",
+      "status": "implemented",
+      "evidence": "Existing flow verifies merged PRs, records rescans and score deltas, and documents user-confirmed manual rollback; Rank Riot does not execute rollback."
+    },
+    {
+      "area": "Reviewed fix-to-deploy",
+      "requirement": "Direct CMS publishing, automatic merge, or automated rollback",
+      "status": "blocked by external access/approval",
+      "evidence": "No CMS adapter or explicit provider authorization is configured; automatic publishing, merging, and rollback remain intentionally disabled."
+    },
+    {
+      "area": "SEO/GEO/local reporting",
+      "requirement": "Evidence-backed technical, on-page, performance, and structured-data scoring",
+      "status": "implemented",
+      "evidence": "Current crawler and score breakdown classify findings by category; automated tests are being added."
+    },
+    {
+      "area": "SEO/GEO/local reporting",
+      "requirement": "Local-business signals in scan and report",
+      "status": "implemented",
+      "evidence": "Recent changes detect and surface public LocalBusiness identity/contact/location signals with scope caveats."
+    },
+    {
+      "area": "SEO/GEO/local reporting",
+      "requirement": "GSC and GA4 reporting from authorized Google accounts",
+      "status": "implemented",
+      "evidence": "Existing OAuth-backed read-only property selection and report APIs use the signed-in user's token."
+    },
+    {
+      "area": "SEO/GEO/local reporting",
+      "requirement": "Report sharing, print/PDF, and downloadable fix pack",
+      "status": "implemented",
+      "evidence": "Private scan history, expiring/revocable share links, print styles, and authenticated fix-pack download are present."
+    },
+    {
+      "area": "SEO/GEO/local reporting",
+      "requirement": "Keyword and competitor comparisons",
+      "status": "implemented",
+      "evidence": "Rank tracking schema and competitor insights module exist; provider/data refresh and flow tests remain to be verified."
+    },
+    {
+      "area": "SEO/GEO/local reporting",
+      "requirement": "Measure real AI answer citations/visibility",
+      "status": "blocked by external access/approval",
+      "evidence": "No connected citation measurement provider or verifiable query observation source is available. Readiness signals must not be represented as measured citations."
+    },
+    {
+      "area": "Operations and growth",
+      "requirement": "Scheduled scans, retries, alerts, and weekly/monthly reports",
+      "status": "in progress",
+      "evidence": "No scheduled scan/alert implementation or tests were found in the current app audit."
+    },
+    {
+      "area": "Operations and growth",
+      "requirement": "Google and Meta campaign lifecycle, creative preview, readiness checks, spend caps, pause controls, conversion reporting",
+      "status": "in progress",
+      "evidence": "Live read-only campaign reporting, creative storage/generation, destination SEO preflight, and saved campaign briefs exist. No campaign publish/pause controls, spend enforcement, or ad-policy approval flow was found."
+    },
+    {
+      "area": "Teams, admin, and production hardening",
+      "requirement": "Workspace membership, roles, approvals/comments, agency branding and billing views",
+      "status": "in progress",
+      "evidence": "Current workspace and admin surfaces are personal/admin overview views; multi-member roles, shared approvals/comments, and agency branding are not present in reviewed code."
+    },
+    {
+      "area": "Teams, admin, and production hardening",
+      "requirement": "Protected admin operations and audit logs",
+      "status": "in progress",
+      "evidence": "Admin page and access helper exist; no audit-log or broader protected operation flow was found in reviewed files."
+    },
+    {
+      "area": "Teams, admin, and production hardening",
+      "requirement": "Account/data deletion and reviewed privacy/terms",
+      "status": "in progress",
+      "evidence": "Privacy and terms pages exist, but there is no account/data-deletion flow and legal text requires owner/counsel review before being treated as approved."
+    },
+    {
+      "area": "End-to-end acceptance",
+      "requirement": "Typecheck/build, migration, auth, browser E2E, and end-to-end journey verification",
+      "status": "in progress",
+      "evidence": "No test files or test runner were present before this change. Existing route, authorization, and full journey checks have not been completed in this audit."
+    }
+  ]
+}

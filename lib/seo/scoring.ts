@@ -49,7 +49,7 @@ function categoryOf(finding: SeoFinding): SeoFindingCategory {
 function scoreForCategory(findings: SeoFinding[], category: SeoFindingCategory) {
   const pages = new Map<string, number>()
   for (const finding of findings) {
-    if (categoryOf(finding) !== category) continue
+    if (categoryOf(finding) !== category || finding.severity === 'good') continue
     pages.set(finding.url, (pages.get(finding.url) ?? 0) + scorePenalties[finding.severity])
   }
   if (!pages.size) return { score: null, findings: 0 }
