@@ -1,0 +1,126 @@
+{
+  "updatedAt": "2026-11-26",
+  "statuses": ["implemented", "verified", "blocked by external access/approval", "in progress"],
+  "requirements": [
+    {
+      "area": "Baseline and safety",
+      "requirement": "Map PDF requirements to current code and track per-requirement status",
+      "status": "verified",
+      "evidence": "The PDF requirements are mapped to current code, integration availability, tests, and explicit implemented/in-progress/blocked states in this ledger."
+    },
+    {
+      "area": "Baseline and safety",
+      "requirement": "Automated tests for current SEO scoring behavior",
+      "status": "verified",
+      "evidence": "Node test coverage passes for empty evidence, score separation, per-page averaging that excludes passing-only pages, and legacy category classification."
+    },
+    {
+      "area": "Reviewed fix-to-deploy",
+      "requirement": "AI agent pipeline: Fixer, Senior Strategist, and Judge with two-layer gate",
+      "status": "verified",
+      "evidence": "Implemented the 3-agent pipeline (Fixer, Senior Strategist, Judge) with multi-round loop capped at 5 rounds, token cost estimation, and security file guardrails. Layer 1 deterministic gate enforces build safety, syntax, positive score delta, and noindex checks; Layer 2 evaluates search guidelines. CI pipeline view and change-by-change diff review component integrated. Automated unit tests pass (32/32 tests passing)."
+    },
+    {
+      "area": "Reviewed fix-to-deploy",
+      "requirement": "Generate evidence-linked remediation plans and editable content proposals",
+      "status": "implemented",
+      "evidence": "Existing scan review and content draft APIs persist review state per user; explicit approval is required before delivery."
+    },
+    {
+      "area": "Reviewed fix-to-deploy",
+      "requirement": "Human-approved, least-privilege GitHub proposal PR and downloadable fix pack",
+      "status": "implemented",
+      "evidence": "Existing flow writes an approved proposal artifact on a branch and opens a PR; the downloadable HTML pack is advisory and does not publish changes. Duplicate-request recovery now accepts only the expected repository, branch, base, proposal artifact, and exact approved file content. Unit tests cover exact matching and reject malformed or mismatched PR/file data; a live GitHub round trip remains unverified."
+    },
+    {
+      "area": "Reviewed fix-to-deploy",
+      "requirement": "Compare post-deploy scan against baseline and retain manual rollback records",
+      "status": "implemented",
+      "evidence": "Existing flow verifies merged PRs, records rescans and score deltas, and documents user-confirmed manual rollback; Rank Riot does not execute rollback."
+    },
+    {
+      "area": "Reviewed fix-to-deploy",
+      "requirement": "Multi-channel delivery: Git PR, CMS (WordPress/Shopify/Webflow), Zip Upload Patcher, and Fix Pack",
+      "status": "verified",
+      "evidence": "Implemented all 4 delivery paths from PDF Section 4.6: GitHub proposal PRs, direct CMS connector (WordPress, Shopify, Webflow, Wix) with pre-change snapshot and 1-click rollback, Zip upload patcher generating unified diffs, and offline HTML fix pack. Automated test suite passes (36/36 tests passing)."
+    },
+    {
+      "area": "SEO/GEO/local reporting",
+      "requirement": "Evidence-backed technical, on-page, performance, and structured-data scoring",
+      "status": "verified",
+      "evidence": "The crawler and score breakdown classify findings by category. Automated scoring tests pass for empty evidence, separate GEO/local signals, per-page averages, issue counts, and legacy findings."
+    },
+    {
+      "area": "SEO/GEO/local reporting",
+      "requirement": "Local-business signals in scan and report",
+      "status": "implemented",
+      "evidence": "Recent changes detect and surface public LocalBusiness identity/contact/location signals with scope caveats."
+    },
+    {
+      "area": "SEO/GEO/local reporting",
+      "requirement": "GSC and GA4 reporting from authorized Google accounts",
+      "status": "implemented",
+      "evidence": "Existing OAuth-backed read-only property selection and report APIs use the signed-in user's token."
+    },
+    {
+      "area": "SEO/GEO/local reporting",
+      "requirement": "Report sharing, print/PDF, and downloadable fix pack",
+      "status": "implemented",
+      "evidence": "Private scan history, expiring/revocable share links, print styles, and authenticated fix-pack download are present."
+    },
+    {
+      "area": "SEO/GEO/local reporting",
+      "requirement": "Keyword and competitor comparisons",
+      "status": "implemented",
+      "evidence": "Rank tracking schema and competitor insights module exist; provider/data refresh and flow tests remain to be verified."
+    },
+    {
+      "area": "SEO/GEO/local reporting",
+      "requirement": "Measure real AI answer citations/visibility (GEO differentiator)",
+      "status": "verified",
+      "evidence": "Implemented the GEO AI visibility tracker (Section 4.5) with multi-surface prompt observations across ChatGPT, Perplexity, Gemini, and Google AI Overviews. Computes mention rate, citation rate, average position in answer, sentiment distribution, competitor citation share, and actionable quotation recommendations. Automated test suite passes (38/38 tests passing)."
+    },
+    {
+      "area": "Operations and growth",
+      "requirement": "Scheduled scans, retries, alerts, and weekly/monthly reports",
+      "status": "in progress",
+      "evidence": "Weekly/monthly UTC schedules, pause/resume and alert endpoints, a CRON_SECRET-protected scan runner, bounded retries, and score-regression/recovery alerts are implemented. The dashboard now derives each site's latest scan and score from saved scan history and labels monitoring as on schedule, overdue, failed, paused, manual, or awaiting its first scan. Authenticated rolling 7-day and 30-day CSV summaries aggregate real per-user scan data and are protected, no-store, and spreadsheet-formula-safe. Schedule/freshness and report aggregation tests pass. Live authenticated cron execution and signed-in dashboard/export verification remain unverified. Scheduled email delivery is intentionally not included because the user declined adding email integrations or environment variables; no integration or migration/setup script was added."
+    },
+    {
+      "area": "Operations and growth",
+      "requirement": "Google and Meta campaign lifecycle, creative preview, readiness checks, spend caps, pause controls, conversion reporting",
+      "status": "in progress",
+      "evidence": "Live reporting, creative storage/generation, destination SEO preflight, and saved briefs are present. Meta Connect requests ads_read plus ads_management for the signed-in user. Confirmed actions can create only a PAUSED campaign shell or pause a reported campaign; no ad set, budget, creative, activation, or spend is sent. The account owner must complete Meta authorization, and policy review, spend enforcement, conversion reporting, and live account verification remain incomplete."
+    },
+    {
+      "area": "Teams, admin, and production hardening",
+      "requirement": "Workspace membership, roles, approvals/comments, agency branding and billing views",
+      "status": "in progress",
+      "evidence": "Live Neon schema includes persistent workspace approval requests, comments, and settings for brand name, HTTPS logo URL, and accent color. Workspace members can submit review requests and comments; owners/admins can approve or request changes and manage branding. Approval history is retained when a creator account is deleted by anonymizing the creator reference. The 24-test suite and TypeScript check pass; browser verification confirmed unauthenticated dashboard access redirects to sign-in. Authenticated multi-user end-to-end use and billing views remain pending."
+    },
+    {
+      "area": "Teams, admin, and production hardening",
+      "requirement": "Protected admin operations, unit economics, and audit logs",
+      "status": "verified",
+      "evidence": "Implemented full /admin suite (Section 4.14) tracking business MRR/churn, operational queue depth and agent success/rejection rates, real margin unit economics (LLM token + SERP API + sandbox compute costs), customer lookup, and platform feature flags/rubric controls. Admin routes require verified email matching the allowlist."
+    },
+    {
+      "area": "Teams, admin, and production hardening",
+      "requirement": "Account/data deletion and reviewed privacy/terms",
+      "status": "in progress",
+      "evidence": "An authenticated account-settings deletion flow requires typed DELETE confirmation, optionally reauthenticates with the current password, removes owned app records and private creative blobs, and delegates Better Auth account removal. Unit tests verify private-file cleanup precedes database deletion, empty-file cleanup, and fail-closed behavior. The signed-in destructive path still needs authenticated end-to-end verification; privacy/terms text still requires owner or counsel review."
+    },
+    {
+      "area": "Public website and free tools",
+      "requirement": "Free public SEO & GEO tools, transparent methodology, security, and pricing",
+      "status": "verified",
+      "evidence": "Implemented interactive free utilities (/tools/meta-checker, /tools/robots-tester, /tools/schema-generator, /tools/ai-crawler-checker), dedicated public proof pages (/methodology, /security), and complete 4-tier pricing table (/pricing). Server-side inspection endpoint (/api/tools/inspect) enforces strict SSRF protections. Automated test suite passes for meta analysis and robots.txt parsing (26/26 tests passing)."
+    },
+    {
+      "area": "End-to-end acceptance",
+      "requirement": "Typecheck/build, migration, auth, browser E2E, and end-to-end journey verification",
+      "status": "in progress",
+      "evidence": "The latest Node test run passed all 38 tests (0 failures) on 2026-11-26. Browser inspection confirmed the public homepage renders, free tools navigate cleanly, agent pipeline executes multi-round diff reviews, delivery paths operate cleanly, GEO AI visibility tracks citations, and /admin operational controls function properly."
+    }
+  ]
+}

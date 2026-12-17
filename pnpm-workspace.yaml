@@ -1,0 +1,17 @@
+pmOnFail: ignore
+
+minimumReleaseAgeExclude:
+  - '@next/*'
+  - next
+
+overrides:
+  '@hono/node-server': '2.1.6'
+  body-parser: '2.4.0'
+  hono: '4.13.16'
+  minimatch: '11.0.1'
+  postcss-selector-parser: '7.1.6'
+  qs: '6.16.1'
+  'zod@^4.0.0': '4.6.7'
+
+allowBuilds:
+  esbuild: set this to true or false
