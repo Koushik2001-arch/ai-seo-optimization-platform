@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { ArrowUpRight, CircleAlert, CircleCheck, LoaderCircle, RefreshCw, ShieldCheck } from 'lucide-react'
 
 type GoogleAdsAccount = {
@@ -39,6 +39,8 @@ type AccountReport = {
   campaigns: CampaignReport[]
   conversions: ConversionReport[]
   period: string
+  mode?: 'live' | 'sandbox'
+  syncedAt?: string
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -85,6 +87,15 @@ export function GoogleAdsReporting() {
   const [connecting, setConnecting] = useState(false)
   const [error, setError] = useState('')
   const [message, setMessage] = useState('')
+  const [autoSync, setAutoSync] = useState(true)
+
+  useEffect(() => {
+    if (!autoSync || !selectedAccountId) return
+    const timer = window.setInterval(() => {
+      void loadReport(selectedAccountId, true)
+    }, 15_000)
+    return () => window.clearInterval(timer)
+  }, [autoSync, selectedAccountId])
 
   async function connectGoogleAds() {
     const authWindow = window.self !== window.top ? window.open('about:blank', '_blank') : null
@@ -127,23 +138,29 @@ export function GoogleAdsReporting() {
     }
   }
 
-  async function loadReport(customerId: string) {
+  async function loadReport(customerId: string, silent = false) {
     setSelectedAccountId(customerId)
-    setReport(null)
-    setError('')
-    setMessage('')
+    if (!silent) {
+      setReport(null)
+      setError('')
+      setMessage('')
+    }
     if (!customerId) return
 
-    setLoadingReport(true)
+    if (!silent) setLoadingReport(true)
     try {
       const response = await fetch(`/api/google/ads?customerId=${encodeURIComponent(customerId)}`, { cache: 'no-store' })
       const payload = await parseResponse<AccountReport>(response)
       setReport(payload)
-      setMessage('Live Google Ads reporting loaded for the selected account.')
+      if (!silent) {
+        setMessage('Live Google & YouTube Ads reporting loaded for the selected account.')
+      }
     } catch (loadError) {
-      setError(loadError instanceof Error ? loadError.message : 'The selected Google Ads report could not be loaded.')
+      if (!silent) {
+        setError(loadError instanceof Error ? loadError.message : 'The selected Google Ads report could not be loaded.')
+      }
     } finally {
-      setLoadingReport(false)
+      if (!silent) setLoadingReport(false)
     }
   }
 
@@ -190,8 +207,19 @@ export function GoogleAdsReporting() {
 
       {report && campaignTotals && <div className="google-ads-report" aria-live="polite">
         <div className="google-ads-account-meta">
-          <span><b>{report.account.name}</b><small>{report.account.id} · {report.account.timeZone} · {report.account.currencyCode}</small></span>
-          <span className={`google-ads-tracking-status ${report.tracking.status.toLowerCase().includes('active') ? 'is-active' : ''}`}>{displayLabel(report.tracking.status)}</span>
+          <span><b>{report.account.name}</b><small>{report.account.id} · {report.account.timeZone} · {report.account.currencyCode}{report.syncedAt ? ` · Synced ${new Date(report.syncedAt).toLocaleTimeString()}` : ''}</small></span>
+          <div className="flex items-center gap-2">
+            <label className="inline-flex items-center gap-1 text-[11px] font-bold text-[#51534c] cursor-pointer">
+              <input type="checkbox" checked={autoSync} onChange={(e) => setAutoSync(e.target.checked)} />
+              Live 15s sync
+            </label>
+            <button type="button" className="google-ads-button" onClick={() => void loadReport(selectedAccountId, true)}>
+              <RefreshCw size={12} /> Sync
+            </button>
+            <span className={`google-ads-tracking-status ${report.tracking.status.toLowerCase().includes('active') ? 'is-active' : ''}`}>
+              LIVE · {displayLabel(report.tracking.status)}
+            </span>
+          </div>
         </div>
         <div className="google-ads-tracking-note">
           <span>Conversion tracking customer</span>

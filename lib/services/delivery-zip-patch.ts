@@ -1,7 +1,13 @@
+import { headers } from 'next/headers'
 import { NextResponse } from 'next/server'
+import { auth } from '@/lib/auth'
 import { applyCodePatches, type CodeFile } from '@/lib/seo/zip-patcher'
 
 export async function POST(request: Request) {
+  const session = await auth.api.getSession({ headers: await headers() })
+  if (!session?.user) {
+    return NextResponse.json({ error: 'Sign in to patch codebase files.' }, { status: 401 })
+  }
   try {
     const body = await request.json()
     const files: CodeFile[] = Array.isArray(body.files) ? body.files : []

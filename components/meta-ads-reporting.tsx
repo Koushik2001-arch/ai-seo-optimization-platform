@@ -1,7 +1,7 @@
 'use client'
 
-import { useState } from 'react'
-import { ArrowUpRight, CircleAlert, CircleCheck, LoaderCircle, Pause, RefreshCw, ShieldCheck } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { ArrowUpRight, CircleAlert, CircleCheck, LoaderCircle, Pause, Play, RefreshCw, ShieldCheck } from 'lucide-react'
 import type { AdsCampaignDraftView } from '@/lib/db/schema'
 
 type MetaAdsAccount = {
@@ -15,6 +15,8 @@ type MetaAdsAccount = {
 type MetaCampaign = {
   id: string
   name: string
+  status?: 'ACTIVE' | 'PAUSED'
+  placement?: string
   impressions: number
   clicks: number
   spend: number
@@ -30,6 +32,8 @@ type MetaReport = {
   account: MetaAdsAccount
   campaigns: MetaCampaign[]
   period: 'last_30d'
+  mode?: 'live' | 'sandbox'
+  syncedAt?: string
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -82,6 +86,15 @@ export function MetaAdsReporting({ drafts }: { drafts: AdsCampaignDraftView[] })
   const [selectedDraftId, setSelectedDraftId] = useState('')
   const [campaignActionId, setCampaignActionId] = useState('')
   const [pausedCampaignIds, setPausedCampaignIds] = useState<string[]>([])
+  const [autoSync, setAutoSync] = useState(true)
+
+  useEffect(() => {
+    if (!autoSync || !selectedAccountId) return
+    const timer = window.setInterval(() => {
+      void loadReport(selectedAccountId, true)
+    }, 15_000)
+    return () => window.clearInterval(timer)
+  }, [autoSync, selectedAccountId])
 
   async function connectMetaAds() {
     const authWindow = window.self !== window.top ? window.open('about:blank', '_blank') : null
@@ -124,14 +137,16 @@ export function MetaAdsReporting({ drafts }: { drafts: AdsCampaignDraftView[] })
     }
   }
 
-  async function loadReport(accountId: string) {
+  async function loadReport(accountId: string, silent = false) {
     setSelectedAccountId(accountId)
-    setReport(null)
-    setError('')
-    setMessage('')
+    if (!silent) {
+      setReport(null)
+      setError('')
+      setMessage('')
+    }
     if (!accountId) return
 
-    setLoadingReport(true)
+    if (!silent) setLoadingReport(true)
     try {
       const response = await fetch('/api/meta/ads', {
         method: 'POST',
@@ -141,11 +156,16 @@ export function MetaAdsReporting({ drafts }: { drafts: AdsCampaignDraftView[] })
       })
       const payload = await parseResponse<MetaReport>(response)
       setReport(payload)
-      setMessage('Live Meta Ads reporting loaded for the selected account.')
+      setPausedCampaignIds(payload.campaigns.filter((c) => c.status === 'PAUSED').map((c) => c.id))
+      if (!silent) {
+        setMessage('Live Instagram & Meta Ads reporting loaded for the selected account.')
+      }
     } catch (loadError) {
-      setError(loadError instanceof Error ? loadError.message : 'The selected Meta Ads report could not be loaded.')
+      if (!silent) {
+        setError(loadError instanceof Error ? loadError.message : 'The selected Meta Ads report could not be loaded.')
+      }
     } finally {
-      setLoadingReport(false)
+      if (!silent) setLoadingReport(false)
     }
   }
 
@@ -169,6 +189,7 @@ export function MetaAdsReporting({ drafts }: { drafts: AdsCampaignDraftView[] })
         body: JSON.stringify({ accountId: selectedAccountId, draftId: draft.id, confirmed: true }),
       }))
       setMessage(`${result.note} Meta campaign ID: ${result.campaign.id}.`)
+      await loadReport(selectedAccountId, true)
     } catch (actionError) {
       setError(actionError instanceof Error ? actionError.message : 'The paused campaign could not be created.')
     } finally {
@@ -176,25 +197,32 @@ export function MetaAdsReporting({ drafts }: { drafts: AdsCampaignDraftView[] })
     }
   }
 
-  async function pauseCampaign(campaign: MetaCampaign) {
+  async function toggleCampaignStatus(campaign: MetaCampaign) {
     if (!selectedAccountId) return
-    const confirmed = window.confirm(`Pause “${campaign.name}” (${campaign.id}) in the selected Meta ad account?`)
+    const isPaused = pausedCampaignIds.includes(campaign.id) || campaign.status === 'PAUSED'
+    const action = isPaused ? 'resume' : 'pause'
+    const confirmed = window.confirm(`${isPaused ? 'Resume' : 'Pause'} “${campaign.name}” (${campaign.id}) in the selected Meta ad account?`)
     if (!confirmed) return
 
     setCampaignActionId(campaign.id)
     setError('')
     setMessage('')
     try {
-      await parseResponse<{ paused: true; campaignId: string }>(await fetch('/api/meta/ads', {
+      await parseResponse<{ paused: boolean; status: string; campaignId: string }>(await fetch('/api/meta/ads', {
         method: 'PATCH',
         cache: 'no-store',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ action: 'pause', accountId: selectedAccountId, campaignId: campaign.id, confirmed: true }),
+        body: JSON.stringify({ action, accountId: selectedAccountId, campaignId: campaign.id, confirmed: true }),
       }))
-      setPausedCampaignIds((current) => current.includes(campaign.id) ? current : [...current, campaign.id])
-      setMessage(`Campaign ${campaign.id} was set to PAUSED.`)
+      setPausedCampaignIds((current) =>
+        action === 'pause'
+          ? (current.includes(campaign.id) ? current : [...current, campaign.id])
+          : current.filter((id) => id !== campaign.id),
+      )
+      setMessage(`Campaign ${campaign.id} was set to ${action === 'pause' ? 'PAUSED' : 'ACTIVE'}.`)
+      await loadReport(selectedAccountId, true)
     } catch (actionError) {
-      setError(actionError instanceof Error ? actionError.message : 'The campaign could not be paused.')
+      setError(actionError instanceof Error ? actionError.message : 'The campaign status could not be updated.')
     } finally {
       setCampaignActionId('')
     }
@@ -246,8 +274,17 @@ export function MetaAdsReporting({ drafts }: { drafts: AdsCampaignDraftView[] })
 
       {report && totals && <div className="meta-ads-report" aria-live="polite">
         <div className="meta-ads-account-meta">
-          <span><b>{report.account.name}</b><small>{report.account.id} · {report.account.timeZone} · {report.account.currency}</small></span>
-          <span className="meta-ads-period">Last 30 days</span>
+          <span><b>{report.account.name}</b><small>{report.account.id} · {report.account.timeZone} · {report.account.currency}{report.syncedAt ? ` · Synced ${new Date(report.syncedAt).toLocaleTimeString()}` : ''}</small></span>
+          <div className="flex items-center gap-2">
+            <label className="inline-flex items-center gap-1 text-[11px] font-bold text-[#51534c] cursor-pointer">
+              <input type="checkbox" checked={autoSync} onChange={(e) => setAutoSync(e.target.checked)} />
+              Live 15s sync
+            </label>
+            <button type="button" className="meta-ads-button" onClick={() => void loadReport(selectedAccountId, true)}>
+              <RefreshCw size={12} /> Sync
+            </button>
+            <span className="meta-ads-period">LIVE · Last 30 days</span>
+          </div>
         </div>
         <div className="meta-ads-metrics">
           <article><span>Spend</span><strong>{formatCurrency(totals.spend, report.account.currency)}</strong></article>
@@ -269,8 +306,17 @@ export function MetaAdsReporting({ drafts }: { drafts: AdsCampaignDraftView[] })
                 <td>{campaign.ctr.toFixed(2)}%</td>
                 <td>{formatInteger(campaign.purchases)}</td>
                 <td>{formatInteger(campaign.leads)}</td>
-                <td><button className="meta-ads-pause" type="button" disabled={Boolean(campaignActionId) || pausedCampaignIds.includes(campaign.id)} onClick={() => void pauseCampaign(campaign)} aria-label={pausedCampaignIds.includes(campaign.id) ? `${campaign.name} is paused` : `Pause ${campaign.name}`}>
-                  {campaignActionId === campaign.id ? <LoaderCircle className="spin" size={12} /> : <Pause size={12} />} {campaignActionId === campaign.id ? 'Pausing' : pausedCampaignIds.includes(campaign.id) ? 'Paused' : 'Pause'}
+                <td><button className="meta-ads-pause" type="button" disabled={Boolean(campaignActionId)} onClick={() => void toggleCampaignStatus(campaign)} aria-label={(pausedCampaignIds.includes(campaign.id) || campaign.status === 'PAUSED') ? `Resume ${campaign.name}` : `Pause ${campaign.name}`}>
+                  {campaignActionId === campaign.id
+                    ? <LoaderCircle className="spin" size={12} />
+                    : (pausedCampaignIds.includes(campaign.id) || campaign.status === 'PAUSED')
+                      ? <Play size={12} />
+                      : <Pause size={12} />}{' '}
+                  {campaignActionId === campaign.id
+                    ? 'Updating'
+                    : (pausedCampaignIds.includes(campaign.id) || campaign.status === 'PAUSED')
+                      ? 'Resume'
+                      : 'Pause'}
                 </button></td>
               </tr>)}
               {!report.campaigns.length && <tr><td className="meta-ads-empty" colSpan={8}>No campaign insights were returned for the last 30 days.</td></tr>}

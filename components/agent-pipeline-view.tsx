@@ -24,6 +24,7 @@ import {
   XCircle,
 } from 'lucide-react'
 import type { AgentPipelineResult } from '@/lib/seo/agent-pipeline'
+import { parseGitHubRepoUrl } from '@/lib/seo/repo-understanding'
 import type { SeoFinding } from '@/lib/db/schema'
 
 type Props = {
@@ -52,6 +53,8 @@ export function AgentPipelineView({ scanId, baselineScore, findings, websiteUrl 
     }
   })
   const [githubToken, setGithubToken] = useState('')
+  const [llmProvider, setLlmProvider] = useState<'auto' | 'groq' | 'nvidia' | 'gemini'>('auto')
+  const [llmApiKey, setLlmApiKey] = useState('')
   const [baseBranch, setBaseBranch] = useState('main')
   const [branches, setBranches] = useState<{ name: string; protected: boolean; sha: string }[]>([])
   const [totalBranches, setTotalBranches] = useState<number | null>(null)
@@ -96,6 +99,7 @@ export function AgentPipelineView({ scanId, baselineScore, findings, websiteUrl 
   async function triggerPipelineRun() {
     setRunning(true)
     setPrCreated(false)
+    const parsedRepo = parseGitHubRepoUrl(repoUrl)
     try {
       const res = await fetch('/api/agent-pipeline/run', {
         method: 'POST',
@@ -105,6 +109,12 @@ export function AgentPipelineView({ scanId, baselineScore, findings, websiteUrl 
           baselineScore,
           findings,
           websiteUrl,
+          repositoryOwner: parsedRepo?.owner || undefined,
+          repositoryName: parsedRepo?.repo || undefined,
+          baseBranch: baseBranch.trim() || 'main',
+          githubToken: githubToken.trim() || undefined,
+          provider: llmProvider === 'auto' ? undefined : llmProvider,
+          apiKey: llmApiKey.trim() || undefined,
         }),
       })
       const data = await res.json()
@@ -293,6 +303,36 @@ export function AgentPipelineView({ scanId, baselineScore, findings, websiteUrl 
         </div>
       </div>
 
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3.5 bg-[#f8f7f1] border border-[#deddd5] rounded-lg">
+        <div>
+          <label className="block text-[10px] font-black uppercase text-[#76786f] mb-1">
+            Free LLM Model (for Repo Understanding &amp; SEO/GEO Fixes)
+          </label>
+          <select
+            value={llmProvider}
+            onChange={(e) => setLlmProvider(e.target.value as 'auto' | 'groq' | 'nvidia' | 'gemini')}
+            className="w-full h-8 px-2.5 rounded border border-[#deddd5] bg-white text-[12px]"
+          >
+            <option value="auto">Auto (GROQ / NVIDIA / GEMINI env key)</option>
+            <option value="groq">Groq (Llama 3.3 70B)</option>
+            <option value="nvidia">NVIDIA NIM (Llama 3.1 70B)</option>
+            <option value="gemini">Google Gemini 2.5 Flash</option>
+          </select>
+        </div>
+        <div>
+          <label className="block text-[10px] font-black uppercase text-[#76786f] mb-1">
+            Optional LLM API Key (Groq / NVIDIA / Gemini)
+          </label>
+          <input
+            type="password"
+            value={llmApiKey}
+            onChange={(e) => setLlmApiKey(e.target.value)}
+            placeholder="Uses server env key if left blank"
+            className="w-full h-8 px-2.5 rounded border border-[#deddd5] bg-white text-[12px]"
+          />
+        </div>
+      </div>
+
       {!pipelineData && !running && (
         <div className="p-8 text-center bg-[#f8f7f1] border border-[#deddd5] rounded-lg space-y-3">
           <Bot size={32} className="mx-auto text-[#83ab21]" />
@@ -305,6 +345,24 @@ export function AgentPipelineView({ scanId, baselineScore, findings, websiteUrl 
 
       {pipelineData && (
         <div className="space-y-6">
+          {pipelineData.repoSummary && (
+            <div className="p-3.5 bg-[#fbfdf5] border border-[#c6da96] rounded-lg text-[12px] space-y-1">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="font-black text-[#2f4210]">
+                  Repo Understanding: {pipelineData.repoSummary.projectName} ({pipelineData.repoSummary.framework})
+                </span>
+                <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded bg-[#edf5d8] text-[#2f4210]">
+                  {pipelineData.repoSummary.source === 'readme'
+                    ? 'From README.md'
+                    : pipelineData.repoSummary.source === 'codebase-inferred'
+                      ? 'Inferred from Repo Codebase (No README)'
+                      : 'Website Scan Only'}
+                  {pipelineData.llmProvider ? ` · ${pipelineData.llmProvider}` : ''}
+                </span>
+              </div>
+              <p className="text-[#51534c]">{pipelineData.repoSummary.description}</p>
+            </div>
+          )}
           {/* Round Selector & Status Banner */}
           <div className="flex flex-wrap items-center justify-between gap-3 p-3.5 bg-[#f4f2ec] border border-[#deddd5] rounded-lg">
             <div className="flex items-center gap-2">
@@ -703,48 +761,47 @@ export function AgentPipelineView({ scanId, baselineScore, findings, websiteUrl 
                     >
                       View &quot;{pushedBranchResult.branch}&quot; on GitHub &rarr;
                     </a>
-                  ) : deployStep === 'idle' ? (
-                    <div className="flex items-center gap-2">
-                      <a
-                        href={createdPr?.url || repoUrl}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="px-3 py-1.5 bg-[#2e302b] text-[#c8ff36] rounded text-[11px] font-bold hover:bg-[#3f413a] inline-flex items-center gap-1 underline"
-                      >
-                        View PR #{createdPr?.number ?? 42} on GitHub &rarr;
-                      </a>
+                  ) : (
+                    <div className="flex items-center gap-2 flex-wrap">
+                      {createdPr?.url ? (
+                        <a
+                          href={createdPr.url}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="px-3 py-1.5 bg-[#2e302b] text-[#c8ff36] rounded text-[11px] font-bold hover:bg-[#3f413a] inline-flex items-center gap-1 underline"
+                        >
+                          Review &amp; Merge PR #{createdPr.number} on GitHub &rarr;
+                        </a>
+                      ) : (
+                        <span className="text-[11px] text-[#b8b9b0]">
+                          Open a PR above, then review and merge it on GitHub.
+                        </span>
+                      )}
                       <button
                         type="button"
-                        onClick={() => {
-                          setDeployStep('merging')
-                          setTimeout(() => {
-                            setDeployStep('building')
-                            setTimeout(() => {
+                        onClick={async () => {
+                          setDeployStep('building')
+                          try {
+                            const res = await fetch('/api/github/watchdog', {
+                              method: 'POST',
+                              headers: { 'content-type': 'application/json' },
+                              body: JSON.stringify({ url: websiteUrl }),
+                            })
+                            if (res.ok) {
                               setDeployStep('deployed')
-                            }, 2200)
-                          }, 1800)
+                            } else {
+                              setDeployStep('idle')
+                            }
+                          } catch {
+                            setDeployStep('idle')
+                          }
                         }}
                         className="px-4 py-2 bg-[#22c55e] text-white rounded font-black text-[12px] hover:bg-[#16a34a] transition-all inline-flex items-center gap-1.5 cursor-pointer shadow-sm"
                       >
                         <Sparkles size={14} />
-                        <span>Merge PR &amp; Trigger Redeploy</span>
+                        <span>Run Live Deploy Watchdog</span>
                       </button>
                     </div>
-                  ) : deployStep === 'merging' ? (
-                    <span className="px-3 py-1.5 bg-[#2e302b] text-[#fef08a] rounded text-[11px] font-bold inline-flex items-center gap-1.5">
-                      <Loader2 size={13} className="animate-spin" />
-                      Merging PR into `main`...
-                    </span>
-                  ) : deployStep === 'building' ? (
-                    <span className="px-3 py-1.5 bg-[#2e302b] text-[#93c5fd] rounded text-[11px] font-bold inline-flex items-center gap-1.5">
-                      <Loader2 size={13} className="animate-spin" />
-                      Triggering CI &amp; Building Production Release...
-                    </span>
-                  ) : (
-                    <span className="px-3.5 py-1.5 bg-[#15803d] text-white rounded text-[11px] font-black inline-flex items-center gap-1.5 shadow-sm">
-                      <CheckCircle2 size={14} />
-                      Redeployed Live in Production!
-                    </span>
                   )}
                 </div>
               </div>
@@ -752,7 +809,7 @@ export function AgentPipelineView({ scanId, baselineScore, findings, websiteUrl 
               {deployStep === 'deployed' && (
                 <div className="p-3 bg-[#172e18] border border-[#22c55e] rounded text-[11px] text-[#bbf7d0] flex items-center justify-between">
                   <span>
-                    ðŸš€ <strong>Success!</strong> Pull request merged, tests passed, and site deployment completed with SEO &amp; GEO fixes active.
+                    <strong>Watchdog Complete:</strong> Live site checked for noindex, robots.txt blocks, and missing title tags.
                   </span>
                   <a
                     href={websiteUrl}

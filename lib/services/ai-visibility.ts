@@ -2,27 +2,16 @@ import { headers } from 'next/headers'
 import { NextResponse } from 'next/server'
 import { auth } from '@/lib/auth'
 import { buildAiReadinessReport, isPublicHttpHostname } from '@/lib/seo/ai-readiness'
+import { fetchTextResource } from '@/lib/seo/scan'
+import { requirePlanAccess } from '@/lib/user-plans'
 
-async function safeFetchText(url: string, timeoutMs = 8000): Promise<string | null> {
-  const controller = new AbortController()
-  const timer = setTimeout(() => controller.abort(), timeoutMs)
+async function safeFetchText(url: string, trustedHost: string): Promise<string | null> {
   try {
-    const res = await fetch(url, {
-      signal: controller.signal,
-      headers: {
-        'user-agent': 'RankRiot-AI-Readiness-Checker/1.0 (+https://rankriot.app)',
-        accept: 'text/html,text/plain,application/xml,application/xhtml+xml;q=0.9,*/*;q=0.8',
-      },
-      redirect: 'follow',
-      cache: 'no-store',
-    })
-    if (!res.ok) return null
-    const text = await res.text()
-    return text.slice(0, 250_000)
+    const res = await fetchTextResource(new URL(url), trustedHost)
+    if (res.status < 200 || res.status >= 300) return null
+    return res.text.slice(0, 250_000)
   } catch {
     return null
-  } finally {
-    clearTimeout(timer)
   }
 }
 
@@ -31,6 +20,8 @@ export async function POST(request: Request) {
   if (!session?.user) {
     return NextResponse.json({ error: 'Sign in to check AI visibility.' }, { status: 401 })
   }
+  const planError = await requirePlanAccess(session.user.id, 'pro')
+  if (planError) return planError
 
   let body: { websiteUrl?: unknown }
   try {
@@ -57,10 +48,10 @@ export async function POST(request: Request) {
 
   const origin = parsed.origin
   const [html, robotsText, llmsText, sitemapText] = await Promise.all([
-    safeFetchText(parsed.toString()),
-    safeFetchText(`${origin}/robots.txt`),
-    safeFetchText(`${origin}/llms.txt`),
-    safeFetchText(`${origin}/sitemap.xml`),
+    safeFetchText(parsed.toString(), parsed.hostname),
+    safeFetchText(`${origin}/robots.txt`, parsed.hostname),
+    safeFetchText(`${origin}/llms.txt`, parsed.hostname),
+    safeFetchText(`${origin}/sitemap.xml`, parsed.hostname),
   ])
 
   if (html === null) {

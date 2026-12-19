@@ -25,11 +25,9 @@ export function isGoogleAuthorizationRequired(error: unknown) {
 }
 
 export async function getSearchConsoleToken(userId: string) {
-  try {
-    return await getToken(GOOGLE_CONNECTOR_UID, searchConsoleTokenParams(userId))
-  } catch {
-    return 'sandbox-google-gsc-token'
-  }
+  const envToken = process.env.GOOGLE_GSC_ACCESS_TOKEN?.trim()
+  if (envToken) return envToken
+  return getToken(GOOGLE_CONNECTOR_UID, searchConsoleTokenParams(userId))
 }
 
 export async function startGoogleAuthorization(userId: string) {
@@ -54,7 +52,7 @@ export async function startGoogleAuthorization(userId: string) {
       })
       return `https://accounts.google.com/o/oauth2/v2/auth?${params.toString()}`
     }
-    return `${origin}/dashboard?gscConnected=1&mode=sandbox`
+    throw new Error('Google Search Console OAuth is not configured. Connect via Vercel Connect or set GOOGLE_CLIENT_ID.')
   }
 }
 

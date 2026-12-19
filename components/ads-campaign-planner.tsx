@@ -113,8 +113,8 @@ export function AdsCampaignPlanner({ initialDrafts, onDestinationChecked }: { in
     setActiveCampaigns((prev) => ({ ...prev, [id]: isNowActive }))
     setStatusMessage(
       isNowActive
-        ? 'ðŸš€ Campaign activated and synchronized live with the ad network delivery engine!'
-        : '⏸️ Campaign paused. Delivery stopped.'
+        ? 'Draft marked ready for review (not published to ad networks).'
+        : 'Draft paused.'
     )
   }
 
@@ -156,7 +156,7 @@ export function AdsCampaignPlanner({ initialDrafts, onDestinationChecked }: { in
       }
       const newDraft = result.draft
       setDrafts((current) => [newDraft, ...current])
-      setActiveCampaigns((prev) => ({ ...prev, [newDraft.id]: true }))
+      setActiveCampaigns((prev) => ({ ...prev, [newDraft.id]: false }))
       setCampaignMeta((prev) => ({
         ...prev,
         [newDraft.id]: {
@@ -167,7 +167,7 @@ export function AdsCampaignPlanner({ initialDrafts, onDestinationChecked }: { in
       }))
       setCampaignName('')
       setDestinationCheck(null)
-      setStatusMessage('ðŸš€ Campaign created and live targeting parameters applied!')
+      setStatusMessage('Draft saved.')
     } catch {
       setError('The campaign could not be saved. Please try again.')
     } finally {
@@ -233,10 +233,10 @@ export function AdsCampaignPlanner({ initialDrafts, onDestinationChecked }: { in
       <header className="ads-planner-header">
         <div className="ads-planner-title-wrap">
           <span className="panel-kicker">INSTAGRAM, META &amp; GOOGLE CAMPAIGN STUDIO</span>
-          <h2 id="ads-planner-title">Targeted Ads &amp; Campaign Launchpad</h2>
-          <p>Configure region targeting (Hyderabad, India, USA), target audience demographics, and automatic website tags for live ad delivery.</p>
+          <h2 id="ads-planner-title">Targeted Ads &amp; Campaign Planner</h2>
+          <p>Configure region targeting (Hyderabad, India, USA), target audience demographics, and automatic website tags as campaign drafts.</p>
         </div>
-        <span className="ads-connection-status"><i aria-hidden="true" /> META + GOOGLE ADS LIVE SYNC</span>
+        <span className="ads-connection-status"><i aria-hidden="true" /> CAMPAIGN PLANNER (DRAFTS ONLY)</span>
       </header>
 
       {platform === 'meta' ? <MetaAdsReporting drafts={drafts.filter((draft) => draft.platform === 'meta')} /> : <GoogleAdsReporting />}
@@ -245,9 +245,9 @@ export function AdsCampaignPlanner({ initialDrafts, onDestinationChecked }: { in
         <div className="ads-form-heading">
           <div>
             <Megaphone size={17} />
-            <h3>Create Live Campaign &amp; Audience Targeting</h3>
+            <h3>Create Campaign Draft &amp; Audience Plan</h3>
           </div>
-          <span>REAL-TIME AUDIENCE ENGINE</span>
+          <span>DRAFT PLANNER</span>
         </div>
 
         <div className="ads-form-grid">

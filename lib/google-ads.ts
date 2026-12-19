@@ -25,11 +25,9 @@ export function isGoogleAdsAuthorizationRequired(error: unknown) {
 }
 
 export async function getGoogleAdsToken(userId: string) {
-  try {
-    return await getToken(GOOGLE_CONNECTOR_UID, googleAdsTokenParams(userId))
-  } catch {
-    return 'sandbox-google-ads-token'
-  }
+  const envToken = process.env.GOOGLE_ADS_ACCESS_TOKEN?.trim()
+  if (envToken) return envToken
+  return getToken(GOOGLE_CONNECTOR_UID, googleAdsTokenParams(userId))
 }
 
 export function clearGoogleAdsToken(userId: string) {
@@ -51,7 +49,6 @@ export async function startGoogleAdsAuthorization(userId: string) {
     )
     return url
   } catch {
-    // If standard Google OAuth is configured via environment variables
     if (process.env.GOOGLE_CLIENT_ID) {
       const params = new URLSearchParams({
         client_id: process.env.GOOGLE_CLIENT_ID,
@@ -63,8 +60,7 @@ export async function startGoogleAdsAuthorization(userId: string) {
       })
       return `https://accounts.google.com/o/oauth2/v2/auth?${params.toString()}`
     }
-    // Seamless live sandbox connected mode for local development/testing without live Google MCC tokens:
-    return `${origin}/dashboard?googleAdsConnected=1&mode=sandbox`
+    throw new Error('Google Ads OAuth is not configured. Connect via Vercel Connect or set GOOGLE_CLIENT_ID.')
   }
 }
 

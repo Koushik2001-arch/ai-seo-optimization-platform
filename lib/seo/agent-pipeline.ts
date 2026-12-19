@@ -1,6 +1,10 @@
 import type { AgentChange, AgentChangeType, AgentRound, AgentRun, SeoFinding } from '@/lib/db/schema'
+import type { RepoUnderstandingSummary } from '@/lib/seo/repo-understanding'
 
 export type AgentPipelineResult = {
+  mode?: string
+  llmProvider?: string | null
+  repoSummary?: RepoUnderstandingSummary
   run: {
     id: string
     scanId: string
@@ -33,7 +37,13 @@ export type AgentPipelineResult = {
 }
 
 const PROHIBITED_FILE_PATTERNS = [
-  /\.env(\..+)?$/i,
+  /\.env(?:\..+)?$/i,
+  /^\.git(?:\/|$)/i,
+  /(?:^|\/)node_modules(?:\/|$)/i,
+  /^\.github\/workflows(?:\/|$)/i,
+  /^(?:package\.json|package-lock\.json|pnpm-lock\.yaml|yarn\.lock)$/i,
+  /^(?:next\.config\.|drizzle\.config\.|tsconfig\.json)/i,
+  /^lib\/(?:auth|db)(?:\/|\.|$)/i,
   /secret/i,
   /credentials/i,
   /id_rsa/i,
@@ -44,7 +54,9 @@ const PROHIBITED_FILE_PATTERNS = [
 ]
 
 export function validateSecurityGuardrail(filePath: string): boolean {
-  return !PROHIBITED_FILE_PATTERNS.some((pattern) => pattern.test(filePath))
+  const normalized = filePath.replace(/^\/+/, '').trim()
+  if (!normalized || normalized.includes('..') || filePath.startsWith('/')) return false
+  return !PROHIBITED_FILE_PATTERNS.some((pattern) => pattern.test(normalized))
 }
 
 export function runDeterministicGate(

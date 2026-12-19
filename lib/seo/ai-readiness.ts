@@ -1,9 +1,12 @@
 export type AiEngineId = 'chatgpt' | 'gemini' | 'perplexity' | 'claude'
 
+export type AiCrawlerRole = 'search' | 'training'
+
 export type AiCrawlerStatus = {
   bot: string
   engine: AiEngineId
   engineName: string
+  role: AiCrawlerRole
   allowed: boolean
   reason: string
 }
@@ -46,12 +49,12 @@ export type AiReadinessReport = {
   codeSuggestions: AiCodeSuggestion[]
 }
 
-const AI_BOTS: { bot: string; engine: AiEngineId; engineName: string }[] = [
-  { bot: 'GPTBot', engine: 'chatgpt', engineName: 'ChatGPT (OpenAI)' },
-  { bot: 'OAI-SearchBot', engine: 'chatgpt', engineName: 'ChatGPT Search' },
-  { bot: 'Google-Extended', engine: 'gemini', engineName: 'Google Gemini' },
-  { bot: 'PerplexityBot', engine: 'perplexity', engineName: 'Perplexity AI' },
-  { bot: 'ClaudeBot', engine: 'claude', engineName: 'Claude (Anthropic)' },
+const AI_BOTS: { bot: string; engine: AiEngineId; engineName: string; role: AiCrawlerRole }[] = [
+  { bot: 'GPTBot', engine: 'chatgpt', engineName: 'ChatGPT Training (OpenAI)', role: 'training' },
+  { bot: 'OAI-SearchBot', engine: 'chatgpt', engineName: 'ChatGPT Search', role: 'search' },
+  { bot: 'Google-Extended', engine: 'gemini', engineName: 'Google Gemini Training', role: 'training' },
+  { bot: 'PerplexityBot', engine: 'perplexity', engineName: 'Perplexity AI Search', role: 'search' },
+  { bot: 'ClaudeBot', engine: 'claude', engineName: 'Claude Training (Anthropic)', role: 'training' },
 ]
 
 export function isPublicHttpHostname(hostname: string): boolean {
@@ -118,8 +121,9 @@ export function buildAiReadinessReport(input: {
   llmsText: string | null
   sitemapText: string | null
   html: string
+  confirmedSameAs?: string[]
 }): AiReadinessReport {
-  const { websiteUrl, hostname, robotsText, llmsText, sitemapText, html } = input
+  const { websiteUrl, hostname, robotsText, llmsText, sitemapText, html, confirmedSameAs } = input
   const cleanOrigin = websiteUrl.replace(/\/+$/, '')
 
   const titleMatch = html.match(/<title[^>]*>([\s\S]*?)<\/title>/i)
@@ -141,11 +145,11 @@ export function buildAiReadinessReport(input: {
   const allowedCount = crawlers.filter((c) => c.allowed).length
 
   let score = 0
-  score += Math.round((allowedCount / crawlers.length) * 30)
-  if (hasLlmsTxt) score += 25
-  if (hasJsonLd) score += 15
+  score += Math.round((allowedCount / crawlers.length) * 40)
+  // llms.txt is informational only and carries 0 score weight
+  if (hasJsonLd) score += 25
   if (hasSameAs) score += 10
-  if (hasSitemapXml) score += 10
+  if (hasSitemapXml) score += 15
   if (hasFaqOrAnswerBlocks) score += 10
   if (hasNoAiDirective) score = Math.max(0, score - 30)
 
@@ -169,8 +173,8 @@ export function buildAiReadinessReport(input: {
       id: 'add-llms-txt',
       filePath: 'public/llms.txt',
       title: 'Add /llms.txt for ChatGPT, Gemini & Claude',
-      reason: 'Missing /llms.txt prevents LLMs from reading a clean, structured summary of your product and key URLs.',
-      impact: '+25 AI discovery pts',
+      reason: 'Optional /llms.txt provides a clean markdown summary of your product and key URLs.',
+      impact: '0 pts (informational only)',
       content: `# ${title}\n\n> ${description}\n\n## Core Pages\n- [Home](${cleanOrigin}/): Overview of ${capitalizedBrand}\n- [Pricing](${cleanOrigin}/pricing): Plans and capabilities\n- [Methodology](${cleanOrigin}/methodology): How ${capitalizedBrand} works\n\n## Sitemap\n- [XML Sitemap](${cleanOrigin}/sitemap.xml)\n`,
     })
   }
@@ -202,10 +206,7 @@ export function buildAiReadinessReport(input: {
               name: capitalizedBrand,
               url: cleanOrigin,
               description,
-              sameAs: [
-                `https://github.com/${brandName}`,
-                `https://www.linkedin.com/company/${brandName}`,
-              ],
+              ...(confirmedSameAs?.length ? { sameAs: confirmedSameAs } : {}),
             },
             {
               '@type': 'WebSite',

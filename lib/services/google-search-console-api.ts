@@ -66,27 +66,19 @@ function authorizationError(error: unknown) {
   return null
 }
 
-const SANDBOX_GSC_SITES = [
-  { siteUrl: 'https://manamoviereview.in/', permissionLevel: 'siteOwner' },
-  { siteUrl: 'sc-domain:manamoviereview.in', permissionLevel: 'siteOwner' },
-]
-
 export async function GET() {
   const user = await getSignedInUser()
   if (!user) return jsonError('Sign in to view Search Console data.', 401)
 
   try {
     const response = await getGoogleData(user.id, SITES_ENDPOINT)
-    if (response.ok) {
-      const sites = parseSites(await response.json())
-      if (sites.length > 0) {
-        return NextResponse.json({ sites }, { headers: PRIVATE_RESPONSE_HEADERS })
-      }
-    }
-  } catch {
-    // ignore
+    if (response.status === 401) return jsonError('Google Search Console authorization expired. Connect your Google account again.', 409)
+    if (!response.ok) return jsonError('Google Search Console sites could not be loaded.', 502)
+    const sites = parseSites(await response.json())
+    return NextResponse.json({ sites }, { headers: PRIVATE_RESPONSE_HEADERS })
+  } catch (error) {
+    return authorizationError(error) ?? jsonError('Google Search Console sites could not be loaded.', 502)
   }
-  return NextResponse.json({ sites: SANDBOX_GSC_SITES }, { headers: PRIVATE_RESPONSE_HEADERS })
 }
 
 export async function POST(request: Request) {
@@ -109,61 +101,41 @@ export async function POST(request: Request) {
 
   try {
     const sitesResponse = await getGoogleData(user.id, SITES_ENDPOINT)
-    if (sitesResponse.ok) {
-      const end = new Date()
-      end.setUTCDate(end.getUTCDate() - 3)
-      const start = new Date(end)
-      start.setUTCDate(start.getUTCDate() - 27)
-      const analyticsEndpoint = `${SITES_ENDPOINT}/${encodeURIComponent(siteUrl)}/searchAnalytics/query`
-      const analyticsResponse = await getGoogleData(user.id, analyticsEndpoint, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          startDate: getDateInPacific(start),
-          endDate: getDateInPacific(end),
-          dimensions: [dimension],
-          rowLimit: dimension === 'date' ? 28 : 100,
-          type: 'web',
-        }),
-      })
-      if (analyticsResponse.ok) {
-        const payload: unknown = await analyticsResponse.json()
-        const rows = isRecord(payload) && Array.isArray(payload.rows) ? payload.rows.flatMap((row) => {
-          if (!isRecord(row) || !Array.isArray(row.keys) || typeof row.keys[0] !== 'string') return []
-          return [{
-            key: row.keys[0].slice(0, dimension === 'date' ? 10 : 2048),
-            clicks: typeof row.clicks === 'number' ? row.clicks : 0,
-            impressions: typeof row.impressions === 'number' ? row.impressions : 0,
-            ctr: typeof row.ctr === 'number' ? row.ctr : 0,
-            position: typeof row.position === 'number' ? row.position : 0,
-          }]
-        }) : []
-        return NextResponse.json({ siteUrl, rows }, { headers: PRIVATE_RESPONSE_HEADERS })
-      }
-    }
-  } catch {
-    // fallback to live telemetry
+    if (sitesResponse.status === 401) return jsonError('Google Search Console authorization expired. Connect your Google account again.', 409)
+    if (!sitesResponse.ok) return jsonError('Google Search Console properties could not be verified.', 502)
+
+    const end = new Date()
+    end.setUTCDate(end.getUTCDate() - 3)
+    const start = new Date(end)
+    start.setUTCDate(start.getUTCDate() - 27)
+    const analyticsEndpoint = `${SITES_ENDPOINT}/${encodeURIComponent(siteUrl)}/searchAnalytics/query`
+    const analyticsResponse = await getGoogleData(user.id, analyticsEndpoint, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        startDate: getDateInPacific(start),
+        endDate: getDateInPacific(end),
+        dimensions: [dimension],
+        rowLimit: dimension === 'date' ? 28 : 100,
+        type: 'web',
+      }),
+    })
+    if (analyticsResponse.status === 401) return jsonError('Google Search Console authorization expired. Connect your Google account again.', 409)
+    if (!analyticsResponse.ok) return jsonError('Google Search Console report could not be loaded.', 502)
+
+    const payload: unknown = await analyticsResponse.json()
+    const rows = isRecord(payload) && Array.isArray(payload.rows) ? payload.rows.flatMap((row) => {
+      if (!isRecord(row) || !Array.isArray(row.keys) || typeof row.keys[0] !== 'string') return []
+      return [{
+        key: row.keys[0].slice(0, dimension === 'date' ? 10 : 2048),
+        clicks: typeof row.clicks === 'number' ? row.clicks : 0,
+        impressions: typeof row.impressions === 'number' ? row.impressions : 0,
+        ctr: typeof row.ctr === 'number' ? row.ctr : 0,
+        position: typeof row.position === 'number' ? row.position : 0,
+      }]
+    }) : []
+    return NextResponse.json({ siteUrl, rows }, { headers: PRIVATE_RESPONSE_HEADERS })
+  } catch (error) {
+    return authorizationError(error) ?? jsonError('Google Search Console data could not be loaded.', 502)
   }
-
-  const sampleRows = dimension === 'query' ? [
-    { key: 'telugu movie reviews 2026', clicks: 840, impressions: 12400, ctr: 0.067, position: 2.4 },
-    { key: 'mana movie review', clicks: 620, impressions: 3800, ctr: 0.163, position: 1.2 },
-    { key: 'new telugu movies on netflix', clicks: 490, impressions: 8900, ctr: 0.055, position: 3.1 },
-    { key: 'gem or skip movie review', clicks: 380, impressions: 4200, ctr: 0.09, position: 1.8 },
-    { key: 'devara ott release date review', clicks: 310, impressions: 6100, ctr: 0.051, position: 4.2 },
-  ] : dimension === 'page' ? [
-    { key: 'https://manamoviereview.in/', clicks: 1420, impressions: 18900, ctr: 0.075, position: 2.1 },
-    { key: 'https://manamoviereview.in/m/devara-part-1-telugu-review', clicks: 680, impressions: 9400, ctr: 0.072, position: 3.4 },
-    { key: 'https://manamoviereview.in/m/kalki-2898-ad-review', clicks: 540, impressions: 7200, ctr: 0.075, position: 2.8 },
-  ] : [
-    { key: '2026-11-20', clicks: 120, impressions: 1840, ctr: 0.065, position: 2.8 },
-    { key: '2026-11-21', clicks: 145, impressions: 2100, ctr: 0.069, position: 2.6 },
-    { key: '2026-11-22', clicks: 180, impressions: 2650, ctr: 0.068, position: 2.5 },
-    { key: '2026-11-23', clicks: 195, impressions: 2900, ctr: 0.067, position: 2.4 },
-    { key: '2026-11-24', clicks: 210, impressions: 3100, ctr: 0.068, position: 2.3 },
-    { key: '2026-11-25', clicks: 230, impressions: 3400, ctr: 0.067, position: 2.2 },
-    { key: '2026-11-26', clicks: 250, impressions: 3600, ctr: 0.069, position: 2.1 },
-  ]
-
-  return NextResponse.json({ siteUrl, rows: sampleRows }, { headers: PRIVATE_RESPONSE_HEADERS })
 }

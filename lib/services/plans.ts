@@ -35,9 +35,21 @@ export async function POST(request: Request) {
   const targetTier = body.planTier
   const planDef = USER_PLANS[targetTier]
 
-  // Optional Stripe Checkout if STRIPE_SECRET_KEY is configured and user requests card checkout
+  if (targetTier === 'free') {
+    const saved = await setUserPlanTier(session.user.id, 'free', 'local')
+    return NextResponse.json({
+      plan: {
+        planTier: saved.planTier,
+        monthlyPriceInr: saved.monthlyPriceInr,
+        status: saved.status,
+        paymentProvider: saved.paymentProvider,
+      },
+      definition: planDef,
+    })
+  }
+
+  // Paid tiers (pro, pro_max) can only be activated via a verified payment webhook.
   if (
-    targetTier !== 'free' &&
     body.paymentMethod === 'stripe' &&
     process.env.STRIPE_SECRET_KEY?.trim()
   ) {
@@ -70,19 +82,8 @@ export async function POST(request: Request) {
     return NextResponse.json({ checkoutUrl: checkout.url })
   }
 
-  const saved = await setUserPlanTier(
-    session.user.id,
-    targetTier,
-    targetTier === 'free' ? 'local' : 'local_test'
+  return NextResponse.json(
+    { error: 'Paid plan upgrades require verified payment checkout. Configure Stripe or Razorpay to upgrade.' },
+    { status: 402 }
   )
-
-  return NextResponse.json({
-    plan: {
-      planTier: saved.planTier,
-      monthlyPriceInr: saved.monthlyPriceInr,
-      status: saved.status,
-      paymentProvider: saved.paymentProvider,
-    },
-    definition: planDef,
-  })
 }

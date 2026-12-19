@@ -8,6 +8,7 @@ import { auth } from '@/lib/auth'
 import { db } from '@/lib/db'
 import { adsCreatives } from '@/lib/db/schema'
 import { ADS_CREATIVE_MAX_SIZE_BYTES, createAdsCreativePath, isAdsCreativeContentType, toAdsCreativeView } from '@/lib/ads-creatives'
+import { requirePlanAccess } from '@/lib/user-plans'
 
 export const runtime = 'nodejs'
 export const maxDuration = 60
@@ -23,6 +24,8 @@ type Placement = keyof typeof placements
 export async function POST(request: Request) {
   const session = await auth.api.getSession({ headers: await headers() })
   if (!session?.user) return NextResponse.json({ error: 'Sign in to generate creative assets.' }, { status: 401 })
+  const planError = await requirePlanAccess(session.user.id, 'pro_max')
+  if (planError) return planError
 
   let body: unknown
   try {
@@ -32,6 +35,15 @@ export async function POST(request: Request) {
   }
 
   const record = typeof body === 'object' && body !== null ? body as Record<string, unknown> : {}
+  const userApiKey = typeof record.apiKey === 'string' && record.apiKey.trim()
+    ? record.apiKey.trim()
+    : request.headers.get('x-ai-api-key')?.trim() || ''
+  if (!userApiKey) {
+    return NextResponse.json(
+      { error: 'Image generation is disabled by default to avoid paid API charges. Provide your own API key to generate images.' },
+      { status: 403 }
+    )
+  }
   const brief = typeof record.brief === 'string' ? record.brief.trim() : ''
   const placement = record.placement
   if (brief.length < 5 || brief.length > 500 || typeof placement !== 'string' || !(placement in placements)) {

@@ -46,7 +46,7 @@ describe('calculateSeoScoreBreakdown', () => {
     ])
 
     const onPage = result.dimensions.find((dimension) => dimension.id === 'on-page')
-    assert.equal(onPage?.score, 83)
+    assert.equal(onPage?.score, 89)
     assert.equal(onPage?.findings, 3)
   })
 

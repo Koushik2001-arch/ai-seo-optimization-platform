@@ -152,6 +152,7 @@ async function getAccountReport(userId: string, accountId: string) {
   const campaigns: Array<{
     id: string
     name: string
+    status?: string
     impressions: number
     clicks: number
     spend: number
@@ -182,7 +183,7 @@ async function getAccountReport(userId: string, accountId: string) {
     })
   })
 
-  return { account, campaigns, period: 'last_30d' as const }
+  return { account, campaigns, period: 'last_30d' as const, mode: 'live' as const, syncedAt: new Date().toISOString() }
 }
 
 function handleError(error: unknown, userId: string) {
@@ -206,7 +207,7 @@ export async function GET() {
 
   try {
     const accounts = await listAccounts(user.id)
-    return NextResponse.json({ accounts }, { headers: PRIVATE_HEADERS })
+    return NextResponse.json({ accounts, mode: 'live', syncedAt: new Date().toISOString() }, { headers: PRIVATE_HEADERS })
   } catch (error) {
     return handleError(error, user.id)
   }
@@ -293,10 +294,13 @@ export async function PATCH(request: Request) {
 
   let body: unknown
   try { body = await request.json() } catch { return jsonError('Review the campaign action and try again.', 400) }
-  if (!isRecord(body) || body.action !== 'pause' || body.confirmed !== true) return jsonError('Confirm the pause action before continuing.', 400)
+  const action = isRecord(body) && (body.action === 'pause' || body.action === 'resume') ? body.action : null
+  if (!action || !isRecord(body) || body.confirmed !== true) return jsonError('Confirm the pause/resume action before continuing.', 400)
   const accountId = typeof body.accountId === 'string' ? body.accountId.trim() : ''
   const campaignId = typeof body.campaignId === 'string' ? body.campaignId.trim() : ''
   if (!/^act_\d{1,20}$/.test(accountId) || !/^\d{1,30}$/.test(campaignId)) return jsonError('Choose a valid Meta account and campaign.', 400)
+
+  const targetStatus = action === 'pause' ? 'PAUSED' : 'ACTIVE'
 
   try {
     const report = await getAccountReport(user.id, accountId)
@@ -304,9 +308,9 @@ export async function PATCH(request: Request) {
     if (!report.campaigns.some((campaign) => campaign.id === campaignId)) return jsonError('That campaign is not in the selected account’s recent report.', 404)
     const token = await getMetaAdsToken(user.id)
     const campaign = new Campaign(campaignId, {}, null, createApi(token))
-    await campaign.update(['status'], { status: 'PAUSED' })
-    await recordWorkspaceAudit({ actorUserId: user.id, action: 'meta.campaign.paused', targetType: 'meta_campaign', targetId: campaignId, metadata: { accountId, status: 'PAUSED' } })
-    return NextResponse.json({ paused: true, campaignId }, { headers: PRIVATE_HEADERS })
+    await campaign.update(['status'], { status: targetStatus })
+    await recordWorkspaceAudit({ actorUserId: user.id, action: `meta.campaign.${action}d`, targetType: 'meta_campaign', targetId: campaignId, metadata: { accountId, status: targetStatus } })
+    return NextResponse.json({ paused: targetStatus === 'PAUSED', status: targetStatus, campaignId, mode: 'live' }, { headers: PRIVATE_HEADERS })
   } catch (error) {
     return handleError(error, user.id)
   }

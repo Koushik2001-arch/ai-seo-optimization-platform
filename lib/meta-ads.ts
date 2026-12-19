@@ -25,11 +25,9 @@ export function isMetaAdsAuthorizationRequired(error: unknown) {
 }
 
 export async function getMetaAdsToken(userId: string) {
-  try {
-    return await getToken(META_ADS_CONNECTOR_UID, metaAdsTokenParams(userId))
-  } catch {
-    return 'sandbox-meta-ads-token'
-  }
+  const envToken = process.env.META_ADS_ACCESS_TOKEN?.trim()
+  if (envToken) return envToken
+  return getToken(META_ADS_CONNECTOR_UID, metaAdsTokenParams(userId))
 }
 
 export function clearMetaAdsToken(userId: string) {
@@ -51,7 +49,6 @@ export async function startMetaAdsAuthorization(userId: string) {
     )
     return url
   } catch {
-    // If Meta App ID is configured
     if (process.env.META_APP_ID) {
       const params = new URLSearchParams({
         client_id: process.env.META_APP_ID,
@@ -61,8 +58,7 @@ export async function startMetaAdsAuthorization(userId: string) {
       })
       return `https://www.facebook.com/v20.0/dialog/oauth?${params.toString()}`
     }
-    // Seamless live sandbox connected mode for local testing:
-    return `${origin}/dashboard?metaAdsConnected=1&mode=sandbox`
+    throw new Error('Meta Ads OAuth is not configured. Connect via Vercel Connect or set META_APP_ID.')
   }
 }
 

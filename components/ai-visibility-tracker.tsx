@@ -20,7 +20,6 @@ import {
 } from 'lucide-react'
 import {
   calculateAiVisibility,
-  generateSampleObservations,
   type AiSurface,
   type PromptObservation,
 } from '@/lib/seo/ai-visibility'
@@ -65,11 +64,11 @@ export function AiVisibilityTracker({ websiteUrl }: Props) {
     }
   })()
 
-  const [observations, setObservations] = useState<PromptObservation[]>(() =>
-    generateSampleObservations(domain)
-  )
+  const [observations, setObservations] = useState<PromptObservation[]>([])
   const [newPrompt, setNewPrompt] = useState('')
-  const [newSurface, setNewSurface] = useState<AiSurface>('chatgpt')
+  const [newSurface, setNewSurface] = useState<AiSurface>('gemini')
+  const [geminiApiKey, setGeminiApiKey] = useState('')
+  const [promptError, setPromptError] = useState('')
   const [testing, setTesting] = useState(false)
 
   const metrics = calculateAiVisibility(observations, domain)
@@ -159,9 +158,9 @@ export function AiVisibilityTracker({ websiteUrl }: Props) {
       const data = await res.json()
       if (!res.ok) throw new Error(data.error || 'Failed to push code suggestions to GitHub.')
       setPushResult({
-        branch: data.branch,
-        branchUrl: data.branchUrl,
-        committedFiles: data.committedFiles || [],
+        branch: data.pullRequest?.branch || data.branch || targetBranch,
+        branchUrl: data.pullRequest?.url || data.branchUrl || '',
+        committedFiles: data.committedFiles || (data.pullRequest ? [`PR #${data.pullRequest.number}`] : []),
       })
     } catch (err) {
       setPushError(err instanceof Error ? err.message : 'Failed to push code suggestions.')
@@ -170,28 +169,35 @@ export function AiVisibilityTracker({ websiteUrl }: Props) {
     }
   }
 
-  function handleAddPrompt(e: React.FormEvent) {
+  async function handleAddPrompt(e: React.FormEvent) {
     e.preventDefault()
     if (!newPrompt.trim()) return
     setTesting(true)
+    setPromptError('')
 
-    setTimeout(() => {
-      const newObs: PromptObservation = {
-        id: `obs-${Date.now()}`,
-        prompt: newPrompt.trim(),
-        surface: newSurface,
-        brandMentioned: true,
-        urlCited: true,
-        citationUrl: `https://${domain}`,
-        positionInAnswer: Math.floor(Math.random() * 2) + 1,
-        sentiment: 'positive',
-        competitorsMentioned: ['competitor-a.com', 'competitor-b.com'],
-        testedAt: new Date().toISOString(),
+    try {
+      const res = await fetch('/api/ai-visibility/observe', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          prompt: newPrompt.trim(),
+          websiteUrl: checkUrl.trim() || websiteUrl,
+          apiKey: geminiApiKey.trim() || undefined,
+        }),
+      })
+      const data = await res.json()
+      if (!res.ok) {
+        throw new Error(data.error || 'Live AI visibility check failed.')
       }
-      setObservations([newObs, ...observations])
+      if (data.observation) {
+        setObservations((prev) => [data.observation, ...prev])
+      }
       setNewPrompt('')
+    } catch (err) {
+      setPromptError(err instanceof Error ? err.message : 'Live AI visibility check failed.')
+    } finally {
       setTesting(false)
-    }, 800)
+    }
   }
 
   return (
@@ -442,7 +448,6 @@ export function AiVisibilityTracker({ websiteUrl }: Props) {
           <div className="text-[10px] font-bold text-[#76786f] uppercase">Citation Rate</div>
           <div className="text-[26px] font-black text-[#171816] mt-1 flex items-baseline gap-1">
             <span>{metrics.citationRate}%</span>
-            <small className="text-[11px] font-bold text-[#83ab21]">+8%</small>
           </div>
           <div className="text-[10px] text-[#76786f] mt-0.5">Direct source links in AI answers</div>
         </div>
@@ -451,7 +456,6 @@ export function AiVisibilityTracker({ websiteUrl }: Props) {
           <div className="text-[10px] font-bold text-[#76786f] uppercase">Mention Rate</div>
           <div className="text-[26px] font-black text-[#171816] mt-1 flex items-baseline gap-1">
             <span>{metrics.mentionRate}%</span>
-            <small className="text-[11px] font-bold text-[#83ab21]">+12%</small>
           </div>
           <div className="text-[10px] text-[#76786f] mt-0.5">Brand named in generated response</div>
         </div>
@@ -565,9 +569,12 @@ export function AiVisibilityTracker({ websiteUrl }: Props) {
         </div>
       </div>
 
-      {/* Monitored Query List & Simulator */}
+      {/* Monitored Query List (Live Gemini Free Tier) */}
       <div className="mt-6 p-5 rounded-lg bg-[#fffefa] border border-[#deddd5] shadow-sm space-y-4">
-        <h3 className="text-[14px] font-black text-[#171816]">Monitored Prompt Observations</h3>
+        <div className="flex items-center justify-between flex-wrap gap-2">
+          <h3 className="text-[14px] font-black text-[#171816]">Live AI Prompt Observations (Free Gemini API)</h3>
+          <span className="text-[11px] text-[#76786f]">API answers may differ from consumer web apps</span>
+        </div>
 
         <form onSubmit={handleAddPrompt} className="flex flex-col sm:flex-row gap-2">
           <div className="relative flex-1">
@@ -576,29 +583,31 @@ export function AiVisibilityTracker({ websiteUrl }: Props) {
               type="text"
               value={newPrompt}
               onChange={(e) => setNewPrompt(e.target.value)}
-              placeholder="Test a niche query: 'best automated SEO tool for Next.js'..."
+              placeholder="Test a real query: 'best dental clinic in Hyderabad'..."
               className="w-full h-[38px] pl-9 pr-3 rounded border border-[#deddd5] bg-white text-[12px] outline-none"
             />
           </div>
-          <select
-            value={newSurface}
-            onChange={(e) => setNewSurface(e.target.value as AiSurface)}
-            className="h-[38px] px-3 rounded border border-[#deddd5] bg-white text-[12px] font-bold outline-none"
-          >
-            <option value="chatgpt">ChatGPT</option>
-            <option value="perplexity">Perplexity</option>
-            <option value="gemini">Gemini</option>
-            <option value="ai_overviews">Google AI Overviews</option>
-          </select>
+          <input
+            type="password"
+            value={geminiApiKey}
+            onChange={(e) => setGeminiApiKey(e.target.value)}
+            placeholder="Free Gemini API key (optional if set on server)"
+            className="h-[38px] px-3 rounded border border-[#deddd5] bg-white text-[12px] outline-none sm:w-64"
+          />
           <button
             type="submit"
             disabled={testing}
             className="h-[38px] px-4 bg-[#171816] text-[#c8ff36] rounded text-[12px] font-black hover:bg-[#34352f] transition-all inline-flex items-center justify-center gap-1.5 whitespace-nowrap"
           >
             {testing ? <RefreshCw size={13} className="animate-spin" /> : <Plus size={14} />}
-            <span>{testing ? 'Probing Model...' : 'Test AI Query'}</span>
+            <span>{testing ? 'Querying Gemini...' : 'Run Live Query'}</span>
           </button>
         </form>
+        {promptError && (
+          <div className="text-[12px] text-red-700 bg-red-50 border border-red-200 rounded px-3 py-2">
+            {promptError}
+          </div>
+        )}
 
         <div className="space-y-2 text-[12px] divide-y divide-[#f0eee6]">
           {observations.map((obs) => (

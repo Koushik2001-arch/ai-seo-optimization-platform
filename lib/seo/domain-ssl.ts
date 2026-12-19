@@ -20,6 +20,8 @@ export type DomainSslReport = {
     issuer: string | null
     subject: string | null
     validFrom: string | null
+    trusted: boolean
+    trustError: string | null
   }
   domain: ExpiryEvaluation & {
     registrar: string | null
@@ -108,10 +110,12 @@ async function fetchSslCertificate(hostname: string, timeoutMs = 7000): Promise<
   validTo: string | null
   issuer: string | null
   subject: string | null
+  trusted: boolean
+  trustError: string | null
 }> {
   return new Promise((resolve) => {
     let settled = false
-    const done = (result: { validFrom: string | null; validTo: string | null; issuer: string | null; subject: string | null }) => {
+    const done = (result: { validFrom: string | null; validTo: string | null; issuer: string | null; subject: string | null; trusted: boolean; trustError: string | null }) => {
       if (settled) return
       settled = true
       resolve(result)
@@ -127,31 +131,40 @@ async function fetchSslCertificate(hostname: string, timeoutMs = 7000): Promise<
       () => {
         try {
           const cert = socket.getPeerCertificate(false)
+          const chainAuthorized = socket.authorized
+          const chainError = socket.authorizationError ? String(socket.authorizationError) : null
           socket.end()
           if (!cert || !cert.valid_to) {
-            done({ validFrom: null, validTo: null, issuer: null, subject: null })
+            done({ validFrom: null, validTo: null, issuer: null, subject: null, trusted: false, trustError: 'No SSL certificate presented.' })
             return
           }
+          const identityErr = tls.checkServerIdentity(hostname, cert as tls.PeerCertificate)
+          const trusted = chainAuthorized && !identityErr
+          const trustError = !chainAuthorized
+            ? (chainError || 'Untrusted certificate chain')
+            : identityErr
+              ? identityErr.message
+              : null
           const issuer = cert.issuer?.O || cert.issuer?.CN || null
           const subject = cert.subject?.CN || null
           const validFrom = cert.valid_from ? new Date(cert.valid_from).toISOString() : null
           const validTo = cert.valid_to ? new Date(cert.valid_to).toISOString() : null
-          done({ validFrom, validTo, issuer, subject })
+          done({ validFrom, validTo, issuer, subject, trusted, trustError })
         } catch {
           socket.destroy()
-          done({ validFrom: null, validTo: null, issuer: null, subject: null })
+          done({ validFrom: null, validTo: null, issuer: null, subject: null, trusted: false, trustError: 'Failed to inspect SSL certificate.' })
         }
       }
     )
 
     socket.setTimeout(timeoutMs, () => {
       socket.destroy()
-      done({ validFrom: null, validTo: null, issuer: null, subject: null })
+      done({ validFrom: null, validTo: null, issuer: null, subject: null, trusted: false, trustError: 'TLS connection timed out.' })
     })
 
     socket.on('error', () => {
       socket.destroy()
-      done({ validFrom: null, validTo: null, issuer: null, subject: null })
+      done({ validFrom: null, validTo: null, issuer: null, subject: null, trusted: false, trustError: 'TLS connection failed.' })
     })
   })
 }
@@ -375,7 +388,10 @@ export async function inspectDomainAndSsl(
   const domainRaw = rdapRaw.expiresAt ? rdapRaw : await fetchWhoisDomainInfo(rootDomain)
 
   const now = new Date()
-  const sslEval = evaluateExpiryAlarm(sslRaw.validTo, sslAlarmDays, now)
+  const rawSslEval = evaluateExpiryAlarm(sslRaw.validTo, sslAlarmDays, now)
+  const sslEval: ExpiryEvaluation = !sslRaw.trusted && rawSslEval.status === 'healthy'
+    ? { ...rawSslEval, status: 'alarm', alarmTriggered: true }
+    : rawSslEval
   const domainEval = evaluateExpiryAlarm(domainRaw.expiresAt, domainAlarmDays, now)
 
   return {
@@ -387,6 +403,8 @@ export async function inspectDomainAndSsl(
       issuer: sslRaw.issuer,
       subject: sslRaw.subject,
       validFrom: sslRaw.validFrom,
+      trusted: sslRaw.trusted,
+      trustError: sslRaw.trustError,
     },
     domain: {
       ...domainEval,

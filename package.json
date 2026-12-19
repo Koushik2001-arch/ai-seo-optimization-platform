@@ -7,8 +7,8 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "db:push": "node scripts/init-db.mjs",
-    "test": "node --experimental-strip-types --test account-data-cleanup.test.ts admin-access-policy.test.ts workspace-access.test.ts seo-scoring.test.ts seo-schedule.test.ts seo-reports.test.ts github-proposal.test.ts free-tools-inspection.test.ts agent-pipeline.test.ts delivery-paths.test.ts ai-visibility.test.ts auth-and-pages.test.ts ads-campaigns.test.ts domain-ssl.test.ts ai-readiness.test.ts plans-and-otp.test.ts"
+    "db:push": "drizzle-kit push",
+    "test": "node --experimental-strip-types --test account-data-cleanup.test.ts admin-access-policy.test.ts workspace-access.test.ts seo-scoring.test.ts seo-schedule.test.ts seo-reports.test.ts github-proposal.test.ts free-tools-inspection.test.ts agent-pipeline.test.ts delivery-paths.test.ts ai-visibility.test.ts auth-and-pages.test.ts ads-campaigns.test.ts domain-ssl.test.ts ai-readiness.test.ts plans-and-otp.test.ts seo-intelligence-and-quotas.test.ts phase2.test.ts phase3.test.ts phase4.test.ts"
   },
   "dependencies": {
     "@base-ui/react": "^1.5.0",

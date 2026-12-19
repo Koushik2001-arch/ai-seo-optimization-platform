@@ -88,7 +88,7 @@ export async function POST(request: Request) {
 
   try {
     const { output } = await generateText({
-      model: 'openai/gpt-4.1-mini',
+      model: process.env.AI_TEXT_MODEL?.trim() || 'google/gemini-2.5-flash',
       output: Output.json(),
       instructions: [
         'You are Rank Riot, an experienced SEO editor. Produce useful, natural page copy grounded only in the supplied scan evidence.',

@@ -6,7 +6,10 @@ import { isIP } from 'node:net'
 import type { LookupFunction } from 'node:net'
 import type { SeoFinding, SeoFindingCategory } from '@/lib/db/schema'
 import { MAX_SCAN_PAGES } from '@/lib/seo/constants'
+import { fetchPageSpeedInsights, pageSpeedFindings } from '@/lib/seo/pagespeed'
 import { calculateSeoScoreBreakdown } from '@/lib/seo/scoring'
+import { detectSpaShell } from '@/lib/seo/spa'
+import { testEnquiryPaths } from '@/lib/seo/phase2'
 import type { ScanProgress } from '@/lib/seo/types'
 
 type PageResponse = {
@@ -161,7 +164,7 @@ async function fetchPage(input: URL, redirectCount = 0): Promise<PageResponse> {
   return { url: url.toString(), status: response.status, durationMs: Date.now() - startedAt, contentType: response.contentType, html: response.html }
 }
 
-async function fetchTextResource(input: URL, trustedHost: string, redirectCount = 0): Promise<{ status: number; text: string }> {
+export async function fetchTextResource(input: URL, trustedHost: string, redirectCount = 0): Promise<{ status: number; text: string }> {
   const url = new URL(input)
   validateTarget(url)
   const pinnedAddress = await assertPublicHost(url.hostname)
@@ -412,6 +415,16 @@ function analyzePage(page: PageResponse, pageIndex: number, siteSignals: SiteSig
   else add('schema-valid', 'Structured data JSON is valid', 'good', `Valid JSON-LD detected${types.size ? ` with types: ${[...types].slice(0, 5).join(', ')}` : ''}.`, 'Keep structured data accurate and aligned with visible content.')
   if (!hasOpenGraph) add('og-missing', 'Open Graph sharing metadata is missing', 'low', 'No Open Graph property was detected.', 'Add an accurate title, description and image for social link previews.')
   if (words < 120) add('thin-content', 'Page has relatively little readable text', 'medium', `${words} words detected in the HTML response.`, 'Confirm the page answers its intended query with useful, original content; do not add text just to reach a quota.')
+  const spaCheck = detectSpaShell(html, words)
+  if (spaCheck.isSpaShell) {
+    add(
+      'spa-js-rendering',
+      'Page appears to rely on client-side JavaScript rendering',
+      'medium',
+      `${spaCheck.frameworkHint} detected with only ${words} words in initial HTML.`,
+      'Enable Server-Side Rendering (SSR) or static prerendering so search and AI crawlers see full content without executing JavaScript.',
+    )
+  }
   if (durationMs > 1800) add('slow-response', 'The page response was slow', 'medium', `${durationMs} ms to receive the response.`, 'Review server response time, caching and large render-blocking resources.')
   else add('response-speed-ok', 'HTML response arrived promptly', 'good', `${durationMs} ms to receive the HTML response. This is not a Core Web Vitals measurement.`, 'Use a field-data or PageSpeed source to assess real-user Core Web Vitals.')
   if (links.length === 0) add('no-links', 'No crawlable links were found', 'low', 'The page contains no anchor elements.', 'Add descriptive internal links so visitors and crawlers can reach related pages.')
@@ -433,6 +446,13 @@ function analyzePage(page: PageResponse, pageIndex: number, siteSignals: SiteSig
     const blockedBots = ['gptbot', 'claudebot', 'perplexitybot', 'google-extended'].filter((agent) => !isAllowedByRobots(siteSignals.robotsText, '/', agent))
     if (blockedBots.length) add('geo-crawlers-blocked', 'Some AI crawlers are blocked by robots.txt', 'medium', `Blocked at the home path: ${blockedBots.join(', ')}.`, 'Confirm these crawler rules match your publishing and privacy preferences.')
     else add('geo-crawlers-allowed', 'AI crawler access is not blocked at the home path', 'good', 'The checked AI user agents are not disallowed at /. This does not guarantee indexing or citation.', 'Review crawler access intentionally; allow only agents you are comfortable serving.')
+
+    const enquiry = testEnquiryPaths(html)
+    if (enquiry.passed) {
+      add('enquiry-path-ok', 'Customer enquiry path is present', 'good', `Detected ${enquiry.phoneLinks.length} tel:, ${enquiry.whatsappLinks.length} WhatsApp, ${enquiry.emailLinks.length} mailto:, and ${enquiry.submittableFormsCount} submittable form(s).`, 'Keep contact links and forms tested after each update.')
+    } else {
+      add('enquiry-path-missing', 'Customer enquiry path issue detected', 'high', enquiry.issues.join(' '), 'Add a working tel:, WhatsApp, mailto:, or submittable contact form so visitors can reach the business.')
+    }
   }
 
   if (pageIndex === 0 && jsonLd.localBusinesses.length) {
@@ -527,6 +547,7 @@ export async function scanWebsite(
 
   const llmsPromise = fetchTextResource(new URL('/llms.txt', startUrl.origin), startUrl.hostname)
     .catch(() => ({ status: 0, text: '' }))
+  const pageSpeedPromise = fetchPageSpeedInsights(startUrl.toString(), { timeoutMs: 5_000 }).catch(() => null)
   const sitemapCandidates = [...robotsText.matchAll(/^\s*sitemap\s*:\s*(\S+)/gim)].map((match) => match[1])
   sitemapCandidates.push(new URL('/sitemap.xml', startUrl.origin).toString())
   let sitemapStatus = 0
@@ -617,6 +638,11 @@ export async function scanWebsite(
       category: 'technical',
       element: 'robots.txt',
     })
+  }
+
+  const psiMetrics = await pageSpeedPromise
+  if (psiMetrics && pagesScanned > 0) {
+    findings.push(...pageSpeedFindings(startUrl.toString(), psiMetrics))
   }
 
   const scoreBreakdown = calculateSeoScoreBreakdown(findings)

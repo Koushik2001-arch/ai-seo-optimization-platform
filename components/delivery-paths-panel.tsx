@@ -129,32 +129,30 @@ export function DeliveryPathsPanel({ scanId, websiteUrl, approvedChanges = [] }:
   }
 
   async function handleCmsSync() {
+    if (!cmsToken.trim()) {
+      setCmsError('Enter your real CMS API token / Application Password before syncing.')
+      return
+    }
     setCmsLoading(true)
     setCmsError(null)
     setRollbackSuccess(false)
     try {
+      const titleChange = approvedChanges.find((c) => /<title>|seoTitle/i.test(c.diff))
+      const descChange = approvedChanges.find((c) => /description|metaDescription/i.test(c.diff))
+      const seoTitle = titleChange?.diff.match(/<title>([^<]+)<\/title>/i)?.[1]?.trim() || 'SEO Updated Page'
+      const metaDescription = descChange?.diff.match(/content=["']([^"']+)["']/i)?.[1]?.trim() || ''
+
       const res = await fetch('/api/delivery/cms', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({
           provider: cmsProvider,
           siteUrl: cmsUrl,
-          apiToken: cmsToken || 'sample-app-password-token',
+          apiToken: cmsToken.trim(),
           action: 'sync',
-          changes: approvedChanges.length
-            ? approvedChanges
-            : [
-                {
-                  filePath: 'SEO Settings',
-                  changeType: 'meta',
-                  diff: '+ <title>Optimized Growth Title</title>',
-                },
-                {
-                  filePath: 'Schema Header',
-                  changeType: 'schema',
-                  diff: '+ {"@type": "Organization"}',
-                },
-              ],
+          seoTitle,
+          ...(metaDescription ? { metaDescription } : {}),
+          changes: approvedChanges,
         }),
       })
       const data = await res.json()
@@ -169,6 +167,10 @@ export function DeliveryPathsPanel({ scanId, websiteUrl, approvedChanges = [] }:
 
   async function handleCmsRollback() {
     if (!cmsSyncResult) return
+    if (!cmsToken.trim()) {
+      setCmsError('Enter your real CMS API token / Application Password to rollback.')
+      return
+    }
     setCmsLoading(true)
     setCmsError(null)
     try {
@@ -178,7 +180,7 @@ export function DeliveryPathsPanel({ scanId, websiteUrl, approvedChanges = [] }:
         body: JSON.stringify({
           provider: cmsProvider,
           siteUrl: cmsUrl,
-          apiToken: cmsToken || 'sample-app-password-token',
+          apiToken: cmsToken.trim(),
           action: 'rollback',
           snapshot: cmsSyncResult.snapshot,
         }),

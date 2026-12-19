@@ -6,9 +6,9 @@ import { Hero3DScene } from '@/components/hero-3d-scene'
 import { authClient } from '@/lib/auth-client'
 
 const features = [
-  { icon: Search, title: 'Get found, everywhere.', text: 'Technical SEO and GEO insights that help search engines — and answer engines — understand your site.' },
-  { icon: Sparkles, title: 'Fix it with a team of AI.', text: 'A collaborative four-stage review catches gaps, proposes code changes, and checks the work before a human approves.' },
-  { icon: Target, title: 'Turn attention into traffic.', text: 'Plan Camera and YouTube campaigns as posters or video, then track how every dollar performs.' },
+  { icon: Search, title: 'SEO & Site Audit Toolkit', text: 'Run live site audits, track 500–5,000 daily keywords, monitor positions, and spot cannibalization or competitor gaps.' },
+  { icon: Sparkles, title: 'AI Visibility & Growth Crew', text: 'Track 50–200 daily prompts across Google AI, ChatGPT, Perplexity, and Gemini — plus AI-ready audits and GitHub PR fixes.' },
+  { icon: Target, title: 'Content, Local & Paid Ads', text: 'Optimize pages, monitor multi-location rankings, and launch Instagram & YouTube ad creatives from one workspace.' },
 ]
 
 export function MarketingSite() {
@@ -160,10 +160,12 @@ export function MarketingSite() {
             <div className="issue-row"><span className="issue-dot good"/><span>Response speed & HTTPS</span><b>PAGE</b></div>
             <div className="pt-3 flex flex-wrap gap-2 text-[10px] font-bold text-[#66685e]">
               <span>FREE UTILITIES:</span>
+              <a href="/tools/free-audit" className="text-[#607e19] hover:underline">Free Site Audit</a> ·
               <a href="/tools/meta-checker" className="text-[#607e19] hover:underline">Meta Checker</a> ·
               <a href="/tools/robots-tester" className="text-[#607e19] hover:underline">Robots.txt</a> ·
               <a href="/tools/schema-generator" className="text-[#607e19] hover:underline">Schema Generator</a> ·
-              <a href="/tools/ai-crawler-checker" className="text-[#607e19] hover:underline">AI Crawler Checker</a>
+              <a href="/tools/ai-crawler-checker" className="text-[#607e19] hover:underline">AI Crawler Checker</a> ·
+              <a href="/pricing" className="text-[#607e19] hover:underline">Compare Plans</a>
             </div>
             <a className="text-link" href="/sign-up">Create your private workspace <ArrowRight size={15}/></a>
           </div>

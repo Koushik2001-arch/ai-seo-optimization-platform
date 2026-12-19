@@ -2,12 +2,15 @@ import { headers } from 'next/headers'
 import { NextResponse } from 'next/server'
 import { auth } from '@/lib/auth'
 import { inspectDomainAndSsl } from '@/lib/seo/domain-ssl'
+import { requirePlanAccess } from '@/lib/user-plans'
 
 export async function POST(request: Request) {
   const session = await auth.api.getSession({ headers: await headers() })
   if (!session?.user) {
     return NextResponse.json({ error: 'Sign in to check domain and SSL expiry.' }, { status: 401 })
   }
+  const planError = await requirePlanAccess(session.user.id, 'pro')
+  if (planError) return planError
 
   let body: { websiteUrl?: unknown; domainAlarmDays?: unknown; sslAlarmDays?: unknown }
   try {

@@ -237,14 +237,11 @@ export function AdminDashboard({ metrics }: { metrics: AdminMetrics }) {
 
             <button
               type="button"
-              onClick={() => {
-                setRetriedJob(true)
-                setTimeout(() => setRetriedJob(false), 2000)
-              }}
+              onClick={() => window.location.reload()}
               className="w-full py-2 bg-[#f4f2ec] rounded text-[11px] font-bold text-[#55574f] hover:bg-[#eae8df] inline-flex items-center justify-center gap-1.5 border border-[#deddd5]"
             >
-              <RefreshCw size={12} className={retriedJob ? 'animate-spin' : ''} />
-              <span>{retriedJob ? 'Queue Health Checked' : 'Check Worker Health & Retry Failed Jobs'}</span>
+              <RefreshCw size={12} />
+              <span>Refresh Live Metrics</span>
             </button>
           </div>
 

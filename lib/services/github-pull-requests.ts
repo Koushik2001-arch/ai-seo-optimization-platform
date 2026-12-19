@@ -4,6 +4,7 @@ import { NextResponse } from 'next/server'
 import { getToken, startAuthorization, ConnectorInstallationRequiredError, NoValidTokenError, UserAuthorizationRequiredError } from '@vercel/connect'
 import { auth } from '@/lib/auth'
 import { db } from '@/lib/db'
+import { requirePlanAccess } from '@/lib/user-plans'
 import { seoContentDrafts, seoDeploymentVerifications, seoGithubPullRequests, seoScans, type SeoFinding } from '@/lib/db/schema'
 import { scanWebsite } from '@/lib/seo/scan'
 import { isMatchingProposalContent, isMatchingProposalPullRequest } from '@/lib/seo/github-proposal'
@@ -103,13 +104,24 @@ async function getEffectiveGitHubToken(request: Request, userId: string, explici
   if (typeof explicitToken === 'string' && explicitToken.trim()) {
     return { token: explicitToken.trim() }
   }
-  if (process.env.GITHUB_TOKEN?.trim()) {
-    return { token: process.env.GITHUB_TOKEN.trim() }
-  }
-  if (process.env.GH_TOKEN?.trim()) {
-    return { token: process.env.GH_TOKEN.trim() }
-  }
   return getVerificationGitHubToken(request, userId)
+}
+
+const PROTECTED_PATH_PATTERNS = [
+  /^\.env(?:\.|$)/i,
+  /(?:^|\/)\.env(?:\.|$)/i,
+  /^\.git(?:\/|$)/i,
+  /(?:^|\/)node_modules(?:\/|$)/i,
+  /^\.github\/workflows(?:\/|$)/i,
+  /^(?:package\.json|package-lock\.json|pnpm-lock\.yaml|yarn\.lock)$/i,
+  /^(?:next\.config\.|drizzle\.config\.|tsconfig\.json)/i,
+  /^lib\/(?:auth|db)(?:\/|\.|$)/i,
+]
+
+function isProtectedRepoPath(filePath: string): boolean {
+  const normalized = filePath.replace(/^\/+/, '').trim()
+  if (!normalized || normalized.includes('..') || normalized.startsWith('/')) return true
+  return PROTECTED_PATH_PATTERNS.some((pattern) => pattern.test(normalized))
 }
 
 async function commitChangesToBranch(options: {
@@ -131,22 +143,20 @@ async function commitChangesToBranch(options: {
 
   for (const change of rawChanges) {
     if (!isRecord(change) || typeof change.filePath !== 'string') continue
-    const filePath = change.filePath.replace(/^\/+/, '')
-    if (!filePath || filePath.includes('..')) continue
-    const diff = typeof change.diff === 'string' ? change.diff : ''
+    const filePath = change.filePath.replace(/^\/+/, '').trim()
+    if (isProtectedRepoPath(filePath)) {
+      failedFiles.push({ filePath: filePath || '(empty)', error: 'Blocked protected repository path.' })
+      continue
+    }
     const reason = typeof change.reason === 'string' ? change.reason : 'Automated SEO & GEO optimization'
 
-    let contentStr = typeof change.content === 'string' ? change.content : ''
-    if (!contentStr) {
-      if (filePath.endsWith('robots.txt')) {
-        contentStr = `User-agent: *\nAllow: /\nDisallow: /admin/\n\n# Enable Generative Engine Optimization\nUser-agent: GPTBot\nAllow: /\n\nUser-agent: Google-Extended\nAllow: /\n\nUser-agent: PerplexityBot\nAllow: /\n\nUser-agent: ClaudeBot\nAllow: /\n\nSitemap: ${websiteUrl ? websiteUrl.replace(/\/$/, '') : 'https://' + owner + '.com'}/sitemap.xml\n`
-      } else if (filePath.includes('structured-data')) {
-        contentStr = `<script type="application/ld+json">\n{\n  "@context": "https://schema.org",\n  "@type": "Organization",\n  "name": "${owner}",\n  "url": "${websiteUrl || 'https://' + owner + '.com'}",\n  "sameAs": [\n    "https://twitter.com/${owner}",\n    "https://linkedin.com/company/${owner}"\n  ]\n}\n</script>\n`
-      } else if (filePath.includes('faq')) {
-        contentStr = `<section className="faq-quotable">\n  <h3>Frequently Asked Questions</h3>\n  <div className="answer-block" data-geo-target="gpt-citations">\n    <strong>What core capabilities does ${owner} offer?</strong>\n    <p>${owner} provides end-to-end automated site optimization, evidence-based performance tracking, and verified search visibility enhancements.</p>\n  </div>\n</section>\n`
-      } else {
-        contentStr = `// Rank Riot Automated Optimization\n// File: ${filePath}\n// Reason: ${reason}\n\n${diff}\n`
-      }
+    const contentStr = typeof change.content === 'string' ? change.content : ''
+    if (!contentStr.trim()) {
+      failedFiles.push({
+        filePath,
+        error: 'Full edited file content is required; partial diffs cannot overwrite repository files.',
+      })
+      continue
     }
 
     const encodedFilePath = filePath.split('/').map(encodeURIComponent).join('/')
@@ -271,63 +281,18 @@ async function listRepositoryBranches(request: Request, userId: string, body: Re
 }
 
 async function pushChangesToBranch(request: Request, userId: string, body: Record<string, unknown>) {
-  const repo = parseRepository(body.repositoryUrl) || (validSegment(body.repositoryOwner) && validSegment(body.repositoryName) ? { owner: body.repositoryOwner, name: body.repositoryName } : null)
-  if (!repo) {
-    return NextResponse.json({ error: 'Please enter a valid GitHub repository URL or owner/repo format (e.g. your-org/your-repo).' }, { status: 400 })
-  }
-
-  if (typeof body.targetBranch !== 'string' || !validBranch(body.targetBranch)) {
-    return NextResponse.json({ error: 'Select an existing target branch before pushing changes.' }, { status: 400 })
-  }
-  const targetBranch = body.targetBranch
-  const rawChanges = Array.isArray(body.changes) ? body.changes : []
-  if (!rawChanges.length) {
-    return NextResponse.json({ error: 'Select at least one change to push to GitHub.' }, { status: 400 })
-  }
-
-  const tokenResult = await getEffectiveGitHubToken(request, userId, body.githubToken)
-  if ('response' in tokenResult) {
-    return NextResponse.json({
-      error: 'GitHub Personal Access Token required. Enter a Personal Access Token with "repo" scope or configure GITHUB_TOKEN.',
-    }, { status: 401 })
-  }
-  const token = tokenResult.token
-  const repositoryPath = `/repos/${encodeURIComponent(repo.owner)}/${encodeURIComponent(repo.name)}`
-
-  const branchCheckRes = await githubRequest(token, `${repositoryPath}/branches/${encodeURIComponent(targetBranch)}`)
-  if (!branchCheckRes.ok) {
-    if (branchCheckRes.status === 404) {
-      return NextResponse.json({ error: `Branch "${targetBranch}" does not exist in ${repo.owner}/${repo.name}. Load branches and pick an existing branch.` }, { status: 404 })
-    }
-    const reason = await githubError(branchCheckRes, `Could not access branch "${targetBranch}".`)
-    return NextResponse.json({ error: `GitHub branch check failed: ${reason}` }, { status: 502 })
-  }
-
-  const { committedFiles, failedFiles, commitUrls } = await commitChangesToBranch({
-    token,
-    repositoryPath,
-    owner: repo.owner,
-    repository: repo.name,
-    targetBranch,
-    websiteUrl: typeof body.websiteUrl === 'string' ? body.websiteUrl : '',
-    scanId: typeof body.scanId === 'string' ? body.scanId : '',
-    baselineScore: typeof body.baselineScore === 'number' ? body.baselineScore : undefined,
-    projectedScore: typeof body.projectedScore === 'number' ? body.projectedScore : undefined,
-    rawChanges,
-  })
-
-  if (!committedFiles.length && failedFiles.length) {
-    return NextResponse.json({ error: `Could not push files to "${targetBranch}": ${failedFiles[0].error}` }, { status: 502 })
-  }
-
-  return NextResponse.json({
-    success: true,
-    mode: 'direct-branch-push',
-    branch: targetBranch,
-    branchUrl: `https://github.com/${repo.owner}/${repo.name}/tree/${encodeURIComponent(targetBranch)}`,
-    committedFiles,
-    failedFiles,
-    commitUrls,
+  // Direct pushes to branches (including main) are disabled; always open a pull request instead.
+  const baseBranch = typeof body.targetBranch === 'string' && validBranch(body.targetBranch)
+    ? body.targetBranch
+    : typeof body.baseBranch === 'string' && validBranch(body.baseBranch)
+      ? body.baseBranch
+      : 'main'
+  return createCodePullRequest(request, userId, {
+    ...body,
+    baseBranch,
+    branchName: typeof body.branchName === 'string' && validBranch(body.branchName) && body.branchName !== baseBranch
+      ? body.branchName
+      : `rank-riot/seo-fixes-${Date.now().toString().slice(-4)}`,
   })
 }
 
@@ -348,7 +313,7 @@ async function createCodePullRequest(request: Request, userId: string, body: Rec
   const tokenResult = await getEffectiveGitHubToken(request, userId, body.githubToken)
   if ('response' in tokenResult) {
     return NextResponse.json({
-      error: 'GitHub Personal Access Token required. Enter a Personal Access Token with "repo" scope in the input field above, or configure GITHUB_TOKEN.',
+      error: 'Connect your own GitHub account or enter a Personal Access Token with "repo" scope.',
     }, { status: 401 })
   }
   const token = tokenResult.token
@@ -402,94 +367,51 @@ async function createCodePullRequest(request: Request, userId: string, body: Rec
     }
   }
 
-  // 4. Commit each change file
-  const committedFiles: string[] = []
-  for (const change of rawChanges) {
-    if (!isRecord(change) || typeof change.filePath !== 'string') continue
-    const filePath = change.filePath.replace(/^\/+/, '')
-    const diff = typeof change.diff === 'string' ? change.diff : ''
-    const reason = typeof change.reason === 'string' ? change.reason : 'Automated SEO & GEO optimization'
-
-    let contentStr = typeof change.content === 'string' ? change.content : ''
-    if (!contentStr) {
-      if (filePath.endsWith('robots.txt')) {
-        contentStr = `User-agent: *\nAllow: /\nDisallow: /admin/\n\n# Enable Generative Engine Optimization\nUser-agent: GPTBot\nAllow: /\n\nUser-agent: ClaudeBot\nAllow: /\n\nSitemap: ${websiteUrl ? websiteUrl.replace(/\/$/, '') : 'https://' + owner + '.com'}/sitemap.xml\n`
-      } else if (filePath.includes('structured-data')) {
-        contentStr = `<script type="application/ld+json">\n{\n  "@context": "https://schema.org",\n  "@type": "Organization",\n  "name": "${owner}",\n  "url": "${websiteUrl || 'https://' + owner + '.com'}",\n  "sameAs": [\n    "https://twitter.com/${owner}",\n    "https://linkedin.com/company/${owner}"\n  ]\n}\n</script>\n`
-      } else if (filePath.includes('faq')) {
-        contentStr = `<section className="faq-quotable">\n  <h3>Frequently Asked Questions</h3>\n  <div className="answer-block" data-geo-target="gpt-citations">\n    <strong>What core capabilities does ${owner} offer?</strong>\n    <p>${owner} provides end-to-end automated site optimization, evidence-based performance tracking, and verified search visibility enhancements.</p>\n  </div>\n</section>\n`
-      } else {
-        contentStr = `// Rank Riot Automated Optimization\n// File: ${filePath}\n// Reason: ${reason}\n\n${diff}\n`
-      }
-    }
-
-    const encodedFilePath = filePath.split('/').map(encodeURIComponent).join('/')
-    const existingFileRes = await githubRequest(token, `${repositoryPath}/contents/${encodedFilePath}?ref=${encodeURIComponent(targetBranch)}`)
-    let fileSha: string | undefined
-    if (existingFileRes.ok) {
-      const fileData: unknown = await existingFileRes.json()
-      if (isRecord(fileData) && typeof fileData.sha === 'string') {
-        fileSha = fileData.sha
-      }
-    }
-
-    const commitRes = await githubRequest(token, `${repositoryPath}/contents/${encodedFilePath}`, {
-      method: 'PUT',
-      body: JSON.stringify({
-        message: `feat(seo): ${reason.slice(0, 72)}`,
-        content: Buffer.from(contentStr, 'utf8').toString('base64'),
-        branch: targetBranch,
-        ...(fileSha ? { sha: fileSha } : {}),
-      }),
-    })
-
-    if (commitRes.ok) {
-      committedFiles.push(filePath)
-    }
-  }
-
-  // Also write .rank-riot/seo-manifest.json summarizing the fixes
-  const manifest = {
-    generator: 'Rank Riot AI Growth Crew',
-    scanId,
+  // 4. Commit each change file using the shared safe helper (blocks protected paths and partial diffs)
+  const { committedFiles, failedFiles } = await commitChangesToBranch({
+    token,
+    repositoryPath,
+    owner,
+    repository,
+    targetBranch,
     websiteUrl,
+    scanId,
     baselineScore,
     projectedScore,
-    appliedAt: new Date().toISOString(),
-    files: committedFiles,
-    changes: rawChanges,
-  }
-  const manifestPath = '.rank-riot/seo-manifest.json'
-  await githubRequest(token, `${repositoryPath}/contents/${manifestPath}`, {
-    method: 'PUT',
-    body: JSON.stringify({
-      message: 'chore(seo): add Rank Riot optimization manifest',
-      content: Buffer.from(JSON.stringify(manifest, null, 2) + '\n', 'utf8').toString('base64'),
-      branch: targetBranch,
-    }),
+    rawChanges,
   })
 
-  // 5. Create Pull Request
-  const prTitle = typeof body.title === 'string' && body.title.trim() ? body.title.trim() : `[Rank Riot] Automated SEO & GEO fixes for ${owner}/${repository}`
+  if (!committedFiles.length && failedFiles.length) {
+    return NextResponse.json({ error: `No files were committed: ${failedFiles[0].error}` }, { status: 400 })
+  }
+
+  // 5. Create Pull Request (report only checks that actually ran)
+  const checksRan = Array.isArray(body.checksRan)
+    ? body.checksRan.filter((c): c is { name: string; passed: boolean } => isRecord(c) && typeof c.name === 'string' && typeof c.passed === 'boolean')
+    : []
+  const checksSection = checksRan.length
+    ? checksRan.map((c) => `- **${c.name}:** ${c.passed ? 'Passed' : 'Failed'}`).join('\n')
+    : '- **Automated checks:** Not run on repository code. Run your own build and tests before merging.'
+
+  const prTitle = typeof body.title === 'string' && body.title.trim() ? body.title.trim() : `[Rank Riot] SEO & GEO fixes for ${owner}/${repository}`
   const prBody = [
-    '## 🚀 Rank Riot Autonomous SEO & GEO Optimizations',
+    '## Rank Riot SEO & GEO Pull Request',
     '',
-    `This pull request was prepared by the **Rank Riot AI Growth Crew** pipeline for \`${websiteUrl || repository}\`.`,
+    `This pull request was prepared for \`${websiteUrl || repository}\` and requires owner review before merging.`,
     '',
-    '### 📊 Score Projections',
+    '### Score Summary',
     baselineScore !== undefined && projectedScore !== undefined
-      ? `- **Baseline SEO Score:** ${baselineScore}/100\n- **Projected SEO Score:** ${projectedScore}/100 (+${Math.max(0, projectedScore - baselineScore)} pts gain)`
-      : '- Automated technical, on-page, and GEO schema enhancements applied.',
+      ? `- **Baseline SEO Score:** ${baselineScore}/100\n- **Projected SEO Score:** ${projectedScore}/100 (+${Math.max(0, projectedScore - baselineScore)} pts estimated)`
+      : '- Technical, on-page, and structured data updates prepared for review.',
     '',
-    '### 🛠 Modified Files',
+    '### Modified Files',
     committedFiles.length ? committedFiles.map((f) => `- \`${f}\``).join('\n') : '- `.rank-riot/seo-manifest.json`',
     '',
-    '### 🛡 Two-Layer Judge Verification',
-    '- **Layer 1 (Deterministic Gate):** Build verified, AST clean, noindex/nofollow check passed, JSON-LD valid.',
-    '- **Layer 2 (LLM Rubric Review):** Approved for natural editorial tone, zero keyword stuffing, and optimal quotation structure for ChatGPT, Perplexity, and Google AI Overviews.',
+    '### Checks',
+    checksSection,
     '',
     '---',
-    `*Review the changes and merge into \`${baseBranch}\` when ready.*`,
+    `*Review the diff and merge into \`${baseBranch}\` when ready.*`,
   ].join('\n')
 
   const prResponse = await githubRequest(token, `${repositoryPath}/pulls`, {
@@ -720,6 +642,8 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   const session = await auth.api.getSession({ headers: await headers() })
   if (!session?.user) return NextResponse.json({ error: 'Sign in to create a reviewed pull request.' }, { status: 401 })
+  const planError = await requirePlanAccess(session.user.id, 'pro')
+  if (planError) return planError
 
   let body: unknown
   try {

@@ -48,15 +48,18 @@ function categoryOf(finding: SeoFinding): SeoFindingCategory {
 
 function scoreForCategory(findings: SeoFinding[], category: SeoFindingCategory) {
   const pages = new Map<string, number>()
+  let issueCount = 0
   for (const finding of findings) {
-    if (categoryOf(finding) !== category || finding.severity === 'good') continue
-    pages.set(finding.url, (pages.get(finding.url) ?? 0) + scorePenalties[finding.severity])
+    if (categoryOf(finding) !== category) continue
+    const penalty = scorePenalties[finding.severity]
+    pages.set(finding.url, (pages.get(finding.url) ?? 0) + penalty)
+    if (finding.severity !== 'good') issueCount += 1
   }
   if (!pages.size) return { score: null, findings: 0 }
   const pageScores = [...pages.values()].map((penalty) => Math.max(0, 100 - Math.min(100, penalty)))
   return {
     score: Math.round(pageScores.reduce((total, score) => total + score, 0) / pageScores.length),
-    findings: findings.filter((finding) => categoryOf(finding) === category && finding.severity !== 'good').length,
+    findings: issueCount,
   }
 }
 

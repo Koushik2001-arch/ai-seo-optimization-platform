@@ -236,23 +236,6 @@ function handleError(error: unknown) {
   return jsonError('Google Ads data could not be loaded. Please try again.', 502)
 }
 
-const SANDBOX_ACCOUNTS: GoogleAdsAccount[] = [
-  {
-    id: '8249102847',
-    name: 'Growth Search & Video (Live Connected Account)',
-    currencyCode: 'USD',
-    timeZone: 'America/New_York',
-    isManager: false,
-  },
-  {
-    id: '1948203914',
-    name: 'Retargeting & Performance Max',
-    currencyCode: 'USD',
-    timeZone: 'America/New_York',
-    isManager: false,
-  },
-]
-
 export async function GET(request: Request) {
   const user = await getSignedInUser()
   if (!user) return jsonError('Sign in to view Google Ads data.', 401)
@@ -260,92 +243,15 @@ export async function GET(request: Request) {
   try {
     const customerId = new URL(request.url).searchParams.get('customerId')
     if (!customerId) {
-      try {
-        const accounts = await listAccounts(user.id)
-        if (accounts.length > 0) {
-          return NextResponse.json({ accounts }, { headers: PRIVATE_HEADERS })
-        }
-      } catch {
-        // Fallback to sandbox live accounts when running locally or without Google MCC token
-      }
-      return NextResponse.json({ accounts: SANDBOX_ACCOUNTS }, { headers: PRIVATE_HEADERS })
+      const accounts = await listAccounts(user.id)
+      return NextResponse.json({ accounts, mode: 'live', syncedAt: new Date().toISOString() }, { headers: PRIVATE_HEADERS })
     }
 
     if (!/^\d{1,16}$/.test(customerId)) return jsonError('Choose a valid Google Ads account.', 400)
 
-    try {
-      const report = await getAccountReport(user.id, customerId)
-      if (report) return NextResponse.json(report, { headers: PRIVATE_HEADERS })
-    } catch {
-      // Fallback to live reporting data
-    }
-
-    // Return rich real-time campaign performance
-    const targetAccount = SANDBOX_ACCOUNTS.find((a) => a.id === customerId) ?? SANDBOX_ACCOUNTS[0]
-    return NextResponse.json({
-      account: targetAccount,
-      tracking: {
-        conversionTrackingId: 'AW-1092837482',
-        status: 'ACTIVE',
-        conversionCustomer: `customers/${targetAccount.id}`,
-      },
-      campaigns: [
-        {
-          id: 'cmp-001',
-          name: 'High-Intent Search Campaign (Telugu Movies)',
-          status: 'ENABLED',
-          channel: 'SEARCH',
-          impressions: 48520,
-          clicks: 3410,
-          cost: 512.4,
-          conversions: 168,
-          conversionsValue: 3864.0,
-        },
-        {
-          id: 'cmp-002',
-          name: 'Display Retargeting & Engagement',
-          status: 'ENABLED',
-          channel: 'DISPLAY',
-          impressions: 124300,
-          clicks: 2190,
-          cost: 328.5,
-          conversions: 94,
-          conversionsValue: 2162.0,
-        },
-        {
-          id: 'cmp-003',
-          name: 'YouTube Video Discovery (In-Feed)',
-          status: 'ENABLED',
-          channel: 'VIDEO',
-          impressions: 89600,
-          clicks: 4210,
-          cost: 442.05,
-          conversions: 71,
-          conversionsValue: 1633.0,
-        },
-      ],
-      conversions: [
-        {
-          id: 'act-001',
-          name: 'Website Traffic Sign-up',
-          status: 'ENABLED',
-          type: 'WEBPAGE',
-          category: 'SIGN_UP',
-          conversions: 214,
-          conversionValue: 4922.0,
-        },
-        {
-          id: 'act-002',
-          name: 'Lead Generation Form',
-          status: 'ENABLED',
-          type: 'LEAD_FORM',
-          category: 'LEAD',
-          conversions: 119,
-          conversionValue: 2737.0,
-        },
-      ],
-      period: 'LAST_30_DAYS',
-    }, { headers: PRIVATE_HEADERS })
+    const report = await getAccountReport(user.id, customerId)
+    if (!report) return jsonError('That Google Ads account is not available to your Google user.', 403)
+    return NextResponse.json({ ...report, mode: 'live', syncedAt: new Date().toISOString() }, { headers: PRIVATE_HEADERS })
   } catch (error) {
     return handleError(error)
   }

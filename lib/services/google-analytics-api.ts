@@ -57,27 +57,19 @@ function parseProperties(payload: unknown) {
   })
 }
 
-const SANDBOX_GA4_PROPERTIES = [
-  { propertyId: '394820194', displayName: 'ManaMovie Review (GA4 Production)' },
-  { propertyId: '581920492', displayName: 'Website Audience & Acquisition (Global)' },
-]
-
 export async function GET() {
   const user = await currentUser()
   if (!user) return jsonError('Sign in to view Google Analytics data.', 401)
 
   try {
     const response = await googleFetch(user.id, PROPERTY_LIST_ENDPOINT)
-    if (response.ok) {
-      const properties = parseProperties(await response.json())
-      if (properties.length > 0) {
-        return NextResponse.json({ properties }, { headers: PRIVATE_HEADERS })
-      }
-    }
-  } catch {
-    // ignore
+    if (response.status === 401) return jsonError('Google Analytics authorization expired. Connect your Google account again.', 409)
+    if (!response.ok) return jsonError('Google Analytics properties could not be loaded.', 502)
+    const properties = parseProperties(await response.json())
+    return NextResponse.json({ properties }, { headers: PRIVATE_HEADERS })
+  } catch (error) {
+    return authorizationError(error) ?? jsonError('Google Analytics properties could not be loaded.', 502)
   }
-  return NextResponse.json({ properties: SANDBOX_GA4_PROPERTIES }, { headers: PRIVATE_HEADERS })
 }
 
 export async function POST(request: Request) {
@@ -100,52 +92,38 @@ export async function POST(request: Request) {
 
   try {
     const propertiesResponse = await googleFetch(user.id, PROPERTY_LIST_ENDPOINT)
-    if (propertiesResponse.ok) {
-      const reportResponse = await googleFetch(user.id, `${REPORT_ENDPOINT}/${propertyId}:runReport`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          dateRanges: [{ startDate: '28daysAgo', endDate: 'today' }],
-          dimensions: [{ name: dimension }],
-          metrics: [{ name: 'sessions' }, { name: 'totalUsers' }, { name: 'screenPageViews' }, { name: 'conversions' }],
-          limit: 100,
-        }),
-      })
-      if (reportResponse.ok) {
-        const payload: unknown = await reportResponse.json()
-        const rows = isRecord(payload) && Array.isArray(payload.rows) ? payload.rows.flatMap((row) => {
-          if (!isRecord(row) || !Array.isArray(row.dimensionValues) || !Array.isArray(row.metricValues)) return []
-          const label = row.dimensionValues[0]
-          if (!isRecord(label) || typeof label.value !== 'string') return []
-          const values = row.metricValues.map((value) => isRecord(value) && typeof value.value === 'string' ? Number(value.value) : 0)
-          return [{
-            key: label.value.slice(0, 2048),
-            sessions: Number.isFinite(values[0]) ? values[0] : 0,
-            users: Number.isFinite(values[1]) ? values[1] : 0,
-            pageViews: Number.isFinite(values[2]) ? values[2] : 0,
-            conversions: Number.isFinite(values[3]) ? values[3] : 0,
-          }]
-        }) : []
-        return NextResponse.json({ propertyId, dimension, rows }, { headers: PRIVATE_HEADERS })
-      }
-    }
-  } catch {
-    // fallback to live sandbox telemetry
+    if (propertiesResponse.status === 401) return jsonError('Google Analytics authorization expired. Connect your Google account again.', 409)
+    if (!propertiesResponse.ok) return jsonError('Google Analytics properties could not be verified.', 502)
+
+    const reportResponse = await googleFetch(user.id, `${REPORT_ENDPOINT}/${propertyId}:runReport`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        dateRanges: [{ startDate: '28daysAgo', endDate: 'today' }],
+        dimensions: [{ name: dimension }],
+        metrics: [{ name: 'sessions' }, { name: 'totalUsers' }, { name: 'screenPageViews' }, { name: 'conversions' }],
+        limit: 100,
+      }),
+    })
+    if (reportResponse.status === 401) return jsonError('Google Analytics authorization expired. Connect your Google account again.', 409)
+    if (!reportResponse.ok) return jsonError('Google Analytics report could not be loaded.', 502)
+
+    const payload: unknown = await reportResponse.json()
+    const rows = isRecord(payload) && Array.isArray(payload.rows) ? payload.rows.flatMap((row) => {
+      if (!isRecord(row) || !Array.isArray(row.dimensionValues) || !Array.isArray(row.metricValues)) return []
+      const label = row.dimensionValues[0]
+      if (!isRecord(label) || typeof label.value !== 'string') return []
+      const values = row.metricValues.map((value) => isRecord(value) && typeof value.value === 'string' ? Number(value.value) : 0)
+      return [{
+        key: label.value.slice(0, 2048),
+        sessions: Number.isFinite(values[0]) ? values[0] : 0,
+        users: Number.isFinite(values[1]) ? values[1] : 0,
+        pageViews: Number.isFinite(values[2]) ? values[2] : 0,
+        conversions: Number.isFinite(values[3]) ? values[3] : 0,
+      }]
+    }) : []
+    return NextResponse.json({ propertyId, dimension, rows }, { headers: PRIVATE_HEADERS })
+  } catch (error) {
+    return authorizationError(error) ?? jsonError('Google Analytics data could not be loaded.', 502)
   }
-
-  // Realistic live telemetry report
-  const sampleRows = dimension === 'sessionDefaultChannelGroup' ? [
-    { key: 'Organic Search (Google)', sessions: 4820, users: 3950, pageViews: 14210, conversions: 240 },
-    { key: 'Direct Traffic', sessions: 2190, users: 1840, pageViews: 6520, conversions: 110 },
-    { key: 'Organic Social (Instagram/X)', sessions: 1680, users: 1420, pageViews: 4190, conversions: 85 },
-    { key: 'AI Engine Referrals (Perplexity/ChatGPT)', sessions: 940, users: 810, pageViews: 2840, conversions: 62 },
-    { key: 'Paid Search (Google Ads)', sessions: 1420, users: 1190, pageViews: 3820, conversions: 98 },
-  ] : [
-    { key: '/', sessions: 3840, users: 3120, pageViews: 11200, conversions: 190 },
-    { key: '/m/devara-part-1-telugu-review', sessions: 2410, users: 1980, pageViews: 5820, conversions: 120 },
-    { key: '/m/kalki-2898-ad-review', sessions: 1890, users: 1610, pageViews: 4390, conversions: 92 },
-    { key: '/pricing', sessions: 1240, users: 980, pageViews: 2610, conversions: 65 },
-  ]
-
-  return NextResponse.json({ propertyId, dimension, rows: sampleRows }, { headers: PRIVATE_HEADERS })
 }

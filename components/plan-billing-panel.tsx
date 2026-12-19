@@ -1,7 +1,7 @@
 ﻿'use client'
 
 import { useState } from 'react'
-import { Check, Crown, Loader2, MailCheck, ShieldAlert, Sparkles, Zap } from 'lucide-react'
+import { Check, Crown, Loader2, MailCheck, ShieldAlert, Sparkles, X, Zap } from 'lucide-react'
 import { authClient } from '@/lib/auth-client'
 import { PLAN_LIST, USER_PLANS, type PlanTier } from '@/lib/plans'
 
@@ -234,10 +234,28 @@ export function PlanBillingPanel({ email, emailVerified: initialVerified, curren
                 </div>
                 <p className="text-[11.5px] text-[#76786f] mt-1">{plan.tagline}</p>
 
-                <ul className="mt-4 space-y-2 text-[11.5px] text-[#34352f]">
-                  {plan.features.map((feat) => (
+                <div className="mt-3 flex flex-wrap gap-1.5 text-[10px] font-bold">
+                  <span className="px-2 py-0.5 rounded bg-[#f4f2ec] text-[#34352f]">{plan.limits.websites} site{plan.limits.websites === 1 ? '' : 's'}</span>
+                  <span className="px-2 py-0.5 rounded bg-[#f4f2ec] text-[#34352f]">{plan.limits.dailyKeywords.toLocaleString()} keywords/day</span>
+                  <span className="px-2 py-0.5 rounded bg-[#f4f2ec] text-[#34352f]">{plan.limits.dailyPrompts} AI prompts/day</span>
+                </div>
+
+                <ul className="mt-4 space-y-1.5 text-[11.5px] text-[#34352f]">
+                  {plan.seoFeatures.map((feat) => (
                     <li key={feat} className="flex items-start gap-2">
-                      <Check size={14} className="text-[#83ab21] shrink-0 mt-0.5" />
+                      <Check size={14} className="text-[#16a34a] shrink-0 mt-0.5" />
+                      <span>{feat}</span>
+                    </li>
+                  ))}
+                  {plan.aiVisibilityFeatures.map((feat) => (
+                    <li key={feat} className="flex items-start gap-2">
+                      <Sparkles size={13} className="text-[#7c3aed] shrink-0 mt-0.5" />
+                      <span>{feat}</span>
+                    </li>
+                  ))}
+                  {plan.notIncluded.map((feat) => (
+                    <li key={feat} className="flex items-start gap-2 text-[#9ca3af]">
+                      <X size={13} className="text-[#dc2626]/70 shrink-0 mt-0.5" />
                       <span>{feat}</span>
                     </li>
                   ))}

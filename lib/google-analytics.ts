@@ -24,11 +24,9 @@ export function isGoogleAnalyticsAuthorizationRequired(error: unknown) {
 }
 
 export async function getGoogleAnalyticsToken(userId: string) {
-  try {
-    return await getToken(GOOGLE_CONNECTOR_UID, googleAnalyticsTokenParams(userId))
-  } catch {
-    return 'sandbox-google-ga4-token'
-  }
+  const envToken = process.env.GOOGLE_GA4_ACCESS_TOKEN?.trim()
+  if (envToken) return envToken
+  return getToken(GOOGLE_CONNECTOR_UID, googleAnalyticsTokenParams(userId))
 }
 
 export async function startGoogleAnalyticsAuthorization(userId: string) {
@@ -53,7 +51,7 @@ export async function startGoogleAnalyticsAuthorization(userId: string) {
       })
       return `https://accounts.google.com/o/oauth2/v2/auth?${params.toString()}`
     }
-    return `${origin}/dashboard?ga4Connected=1&mode=sandbox`
+    throw new Error('Google Analytics OAuth is not configured. Connect via Vercel Connect or set GOOGLE_CLIENT_ID.')
   }
 }
 

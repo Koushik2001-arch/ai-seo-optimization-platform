@@ -4,7 +4,9 @@ import { NextResponse } from 'next/server'
 import { auth } from '@/lib/auth'
 import { db } from '@/lib/db'
 import { seoProjects, seoScans } from '@/lib/db/schema'
+import { checkWebsiteQuota, USER_PLANS } from '@/lib/plans'
 import { scanWebsite } from '@/lib/seo/scan'
+import { getOrCreateUserPlan } from '@/lib/user-plans'
 
 export const maxDuration = 60
 
@@ -35,11 +37,35 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: 'Enter a valid website address.' }, { status: 400 })
   }
 
+  const trimmedUrl = rawUrl.trim()
+  let candidateOriginUrl = trimmedUrl
+  try {
+    const parsed = new URL(trimmedUrl.startsWith('http://') || trimmedUrl.startsWith('https://') ? trimmedUrl : `https://${trimmedUrl}`)
+    candidateOriginUrl = parsed.toString()
+  } catch {
+    // scanWebsite will validate and throw a clear error
+  }
+
+  const userPlan = await getOrCreateUserPlan(userId)
+  const existingProjects = await db
+    .select({ id: seoProjects.id, websiteUrl: seoProjects.websiteUrl })
+    .from(seoProjects)
+    .where(eq(seoProjects.userId, userId))
+
+  const isExisting = existingProjects.some((p) => p.websiteUrl === candidateOriginUrl || p.websiteUrl === trimmedUrl)
+  const quota = checkWebsiteQuota(userPlan.planTier, existingProjects.length, isExisting)
+  if (!quota.allowed) {
+    return NextResponse.json({ error: quota.message, upgradeRequired: true, limit: quota.limit }, { status: 403 })
+  }
+
+  const maxPages = USER_PLANS[userPlan.planTier].limits.crawlPagesPerScan
+
   const encoder = new TextEncoder()
   const stream = new ReadableStream<Uint8Array>({
     async start(controller) {
       try {
-        const result = await scanWebsite(rawUrl.trim(), {
+        const result = await scanWebsite(trimmedUrl, {
+          maxPages,
           onProgress: (progress) => sendEvent(controller, encoder, 'progress', progress),
         })
         const now = new Date()

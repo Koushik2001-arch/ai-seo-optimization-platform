@@ -11,6 +11,7 @@ import { getProjectScanFreshness } from '@/lib/seo/schedules'
 import type { ScanProgress } from '@/lib/seo/types'
 import { GoogleSearchConsoleCard } from '@/components/google-search-console-card'
 import { GoogleAnalyticsCard } from '@/components/google-analytics-card'
+import { KeywordIntelligencePanel } from '@/components/keyword-intelligence-panel'
 import { ScanScoreBreakdown } from '@/components/scan-score-breakdown'
 import { SeoReviewPanel } from '@/components/seo-review-panel'
 import { AgentPipelineView } from '@/components/agent-pipeline-view'
@@ -482,7 +483,10 @@ export function DashboardWorkspace({ name, email, userId, emailVerified, initial
           )}
 
           {activeTabAllowed && activeTab === 'keywords' && (
-            <GoogleSearchConsoleCard authorizationReturned={authorizationReturned} />
+            <>
+              <GoogleSearchConsoleCard authorizationReturned={authorizationReturned} />
+              <KeywordIntelligencePanel defaultDomain={activeScan ? hostLabel(activeScan.websiteUrl) : 'example.com'} />
+            </>
           )}
 
           {activeTabAllowed && activeTab === 'analytics' && (
