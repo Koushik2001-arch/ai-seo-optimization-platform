@@ -1,65 +1,18 @@
 {
   "generator": "Rank Riot AI Growth Crew",
-  "scanId": "ba47451e-f5eb-48ef-acb8-b7c67b440f79",
-  "websiteUrl": "https://www.awsclfcf02prep.in/",
-  "baselineScore": 95,
-  "projectedScore": 100,
-  "targetBranch": "rank-riot/seo-fixes-3612",
-  "appliedAt": "2026-12-21T06:50:41.406Z",
+  "scanId": "",
+  "websiteUrl": "https://www.awsclfcf02prep.in",
+  "targetBranch": "rank-riot/seo-fixes-5954",
+  "appliedAt": "2026-12-21T06:51:39.482Z",
   "files": [
-    "robots.txt",
-    "llms.txt",
-    "sitemap.xml",
-    "ai-schema.json"
+    "public/ai-schema.json"
   ],
   "changes": [
     {
-      "id": "chg-real-robots",
-      "filePath": "robots.txt",
-      "changeType": "robots",
-      "diff": "User-agent: *\nAllow: /\nDisallow: /admin/\n\n# AI Search Crawlers (GEO)\nUser-agent: OAI-SearchBot\nAllow: /\n\nUser-agent: GPTBot\nAllow: /\n\nUser-agent: PerplexityBot\nAllow: /\n\nUser-agent: Google-Extended\nAllow: /\n\nSitemap: https://www.awsclfcf02prep.in/sitemap.xml\n",
-      "content": "User-agent: *\nAllow: /\nDisallow: /admin/\n\n# AI Search Crawlers (GEO)\nUser-agent: OAI-SearchBot\nAllow: /\n\nUser-agent: GPTBot\nAllow: /\n\nUser-agent: PerplexityBot\nAllow: /\n\nUser-agent: Google-Extended\nAllow: /\n\nSitemap: https://www.awsclfcf02prep.in/sitemap.xml\n",
-      "reason": "Permit search & AI crawlers and declare sitemap.xml based on repository & scan findings.",
-      "expectedEffect": "Enables Google & AI search discovery in robots.txt",
-      "risk": "low risk",
-      "riskReason": "Metadata, robots, or JSON-LD update that does not alter application logic or routing.",
-      "status": "pending"
-    },
-    {
-      "id": "chg-real-llms",
-      "filePath": "llms.txt",
-      "changeType": "content",
-      "diff": "# awsclfcf02prep.in\n\n> Live website audit for awsclfcf02prep.in (no GitHub repository connected yet).\n\n## Website\n- Primary URL: https://www.awsclfcf02prep.in\n- Detected Stack: Static / HTML\n- Sitemap: https://www.awsclfcf02prep.in/sitemap.xml\n",
-      "content": "# awsclfcf02prep.in\n\n> Live website audit for awsclfcf02prep.in (no GitHub repository connected yet).\n\n## Website\n- Primary URL: https://www.awsclfcf02prep.in\n- Detected Stack: Static / HTML\n- Sitemap: https://www.awsclfcf02prep.in/sitemap.xml\n",
-      "reason": "Auto-generated llms.txt from codebase inspection for AI answer engines (GEO).",
-      "expectedEffect": "Provides structured plain-text context to ChatGPT, Perplexity, Claude, and Gemini",
-      "risk": "low risk",
-      "riskReason": "Metadata, robots, or JSON-LD update that does not alter application logic or routing.",
-      "status": "pending"
-    },
-    {
-      "id": "chg-real-sitemap",
-      "filePath": "sitemap.xml",
-      "changeType": "content",
-      "diff": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\">\n  <url>\n    <loc>https://www.awsclfcf02prep.in/</loc>\n    <lastmod>2026-12-21</lastmod>\n    <changefreq>weekly</changefreq>\n    <priority>1.0</priority>\n  </url>\n</urlset>\n",
-      "content": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\">\n  <url>\n    <loc>https://www.awsclfcf02prep.in/</loc>\n    <lastmod>2026-12-21</lastmod>\n    <changefreq>weekly</changefreq>\n    <priority>1.0</priority>\n  </url>\n</urlset>\n",
-      "reason": "Create XML sitemap so search crawlers index the primary public pages.",
-      "expectedEffect": "Improves crawlability and indexation coverage",
-      "risk": "needs developer review",
-      "riskReason": "Edits application source code or templates; review the diff and run a build before merging.",
-      "status": "pending"
-    },
-    {
-      "id": "chg-real-schema",
-      "filePath": "ai-schema.json",
-      "changeType": "schema",
-      "diff": "{\n  \"@context\": \"https://schema.org\",\n  \"@type\": \"WebSite\",\n  \"name\": \"awsclfcf02prep.in\",\n  \"url\": \"https://www.awsclfcf02prep.in\",\n  \"description\": \"Live website audit for awsclfcf02prep.in (no GitHub repository connected yet).\"\n}\n",
-      "content": "{\n  \"@context\": \"https://schema.org\",\n  \"@type\": \"WebSite\",\n  \"name\": \"awsclfcf02prep.in\",\n  \"url\": \"https://www.awsclfcf02prep.in\",\n  \"description\": \"Live website audit for awsclfcf02prep.in (no GitHub repository connected yet).\"\n}\n",
-      "reason": "JSON-LD structured data grounded in repository summary.",
-      "expectedEffect": "Adds verified entity structured data for Google & AI engines",
-      "risk": "low risk",
-      "riskReason": "Metadata, robots, or JSON-LD update that does not alter application logic or routing.",
-      "status": "pending"
+      "filePath": "public/ai-schema.json",
+      "reason": "Add Organization + FAQ JSON-LD Entity Schema",
+      "content": "{\n  \"@context\": \"https://schema.org\",\n  \"@graph\": [\n    {\n      \"@type\": \"Organization\",\n      \"name\": \"Awsclfcf02prep\",\n      \"url\": \"https://www.awsclfcf02prep.in\",\n      \"description\": \"Prepare for AWS Certified Cloud Practitioner (CLF-C02) with 1,150+ practice questions, interactive architecture simulations and timed 90-minute mock exams.\"\n    },\n    {\n      \"@type\": \"WebSite\",\n      \"name\": \"AWS CLF-C02 Practice Exam: 1,150+ Questions and Simulations\",\n      \"url\": \"https://www.awsclfcf02prep.in\"\n    },\n    {\n      \"@type\": \"FAQPage\",\n      \"mainEntity\": [\n        {\n          \"@type\": \"Question\",\n          \"name\": \"What does Awsclfcf02prep do?\",\n          \"acceptedAnswer\": {\n            \"@type\": \"Answer\",\n            \"text\": \"Prepare for AWS Certified Cloud Practitioner (CLF-C02) with 1,150+ practice questions, interactive architecture simulations and timed 90-minute mock exams.\"\n          }\n        }\n      ]\n    }\n  ]\n}\n",
+      "diff": "{\n  \"@context\": \"https://schema.org\",\n  \"@graph\": [\n    {\n      \"@type\": \"Organization\",\n      \"name\": \"Awsclfcf02prep\",\n      \"url\": \"https://www.awsclfcf02prep.in\",\n      \"description\": \"Prepare for AWS Certified Cloud Practitioner (CLF-C02) with 1,150+ practice questions, interactive architecture simulations and timed 90-minute mock exams.\"\n    },\n    {\n      \"@type\": \"WebSite\",\n      \"name\": \"AWS CLF-C02 Practice Exam: 1,150+ Questions and Simulations\",\n      \"url\": \"https://www.awsclfcf02prep.in\"\n    },\n    {\n      \"@type\": \"FAQPage\",\n      \"mainEntity\": [\n        {\n          \"@type\": \"Question\",\n          \"name\": \"What does Awsclfcf02prep do?\",\n          \"acceptedAnswer\": {\n            \"@type\": \"Answer\",\n            \"text\": \"Prepare for AWS Certified Cloud Practitioner (CLF-C02) with 1,150+ practice questions, interactive architecture simulations and timed 90-minute mock exams.\"\n          }\n        }\n      ]\n    }\n  ]\n}\n"
     }
   ]
 }
