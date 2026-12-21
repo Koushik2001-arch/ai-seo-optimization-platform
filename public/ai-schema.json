@@ -1,0 +1,29 @@
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "Organization",
+      "name": "Awsclfcf02prep",
+      "url": "https://www.awsclfcf02prep.in",
+      "description": "Prepare for AWS Certified Cloud Practitioner (CLF-C02) with 1,150+ practice questions, interactive architecture simulations and timed 90-minute mock exams."
+    },
+    {
+      "@type": "WebSite",
+      "name": "AWS CLF-C02 Practice Exam: 1,150+ Questions and Simulations",
+      "url": "https://www.awsclfcf02prep.in"
+    },
+    {
+      "@type": "FAQPage",
+      "mainEntity": [
+        {
+          "@type": "Question",
+          "name": "What does Awsclfcf02prep do?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Prepare for AWS Certified Cloud Practitioner (CLF-C02) with 1,150+ practice questions, interactive architecture simulations and timed 90-minute mock exams."
+          }
+        }
+      ]
+    }
+  ]
+}
