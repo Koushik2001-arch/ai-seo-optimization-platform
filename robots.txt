@@ -1,0 +1,18 @@
+User-agent: *
+Allow: /
+Disallow: /admin/
+
+# AI Search Crawlers (GEO)
+User-agent: OAI-SearchBot
+Allow: /
+
+User-agent: GPTBot
+Allow: /
+
+User-agent: PerplexityBot
+Allow: /
+
+User-agent: Google-Extended
+Allow: /
+
+Sitemap: https://www.awsclfcf02prep.in/sitemap.xml
