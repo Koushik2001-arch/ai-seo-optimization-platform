@@ -1,0 +1,8 @@
+# awsclfcf02prep.in
+
+> Live website audit for awsclfcf02prep.in (no GitHub repository connected yet).
+
+## Website
+- Primary URL: https://www.awsclfcf02prep.in
+- Detected Stack: Static / HTML
+- Sitemap: https://www.awsclfcf02prep.in/sitemap.xml
